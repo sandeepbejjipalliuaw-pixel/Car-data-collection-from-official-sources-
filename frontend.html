@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>CarDataset Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0D0F14;--surface:#141720;--surface2:#1C2030;--surface3:#242840;
+  --border:#252A3D;--border2:#313659;
+  --text:#DDE1F0;--muted:#636B8A;--dimmed:#4A5070;
+  --blue:#4F8EF7;--blue-glow:rgba(79,142,247,.18);
+  --green:#3DD68C;--green-dim:rgba(61,214,140,.15);
+  --amber:#F7B84F;--amber-dim:rgba(247,184,79,.13);
+  --red:#F75A5A;--red-dim:rgba(247,90,90,.15);
+  --cyan:#3DCFF7;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'IBM Plex Sans',sans-serif;
+  --r:6px;--r2:10px;
+}
+html,body,#root{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.5}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* ── Layout ── */
+.app{display:flex;height:100vh;overflow:hidden}
+.sidebar{width:220px;min-width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;z-index:10}
+.content{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.page{flex:1;overflow-y:auto;padding:28px 32px}
+
+/* ── Sidebar ── */
+.sidebar-logo{padding:22px 20px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.sidebar-logo-mark{width:28px;height:28px;border-radius:7px;background:var(--blue);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;font-size:13px;color:#fff;letter-spacing:-.5px;box-shadow:0 0 12px var(--blue-glow)}
+.sidebar-logo-text{font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--text)}
+.sidebar-logo-sub{font-size:10px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-top:1px}
+.sidebar-nav{flex:1;padding:12px 10px;display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+.nav-label{font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dimmed);padding:14px 10px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r);cursor:pointer;transition:all .15s;font-size:13px;color:var(--muted);user-select:none;border:1px solid transparent;white-space:nowrap}
+.nav-item:hover{background:var(--surface2);color:var(--text)}
+.nav-item.active{background:var(--blue-glow);border-color:rgba(79,142,247,.22);color:var(--blue)}
+.nav-item .nav-icon{width:16px;height:16px;flex-shrink:0;opacity:.8}
+.nav-item.active .nav-icon{opacity:1}
+.sidebar-footer{padding:14px 16px;border-top:1px solid var(--border);font-size:11px;color:var(--dimmed);font-family:var(--mono)}
+.pipeline-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:20px;background:var(--green-dim);border:1px solid rgba(61,214,140,.2);font-size:10px;color:var(--green);font-family:var(--mono)}
+.pipeline-pill.demo{background:var(--amber-dim);border-color:rgba(247,184,79,.2);color:var(--amber)}
+
+/* ── Top bar ── */
+.topbar{height:52px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 28px;gap:16px;background:var(--surface);flex-shrink:0}
+.topbar-title{font-family:var(--mono);font-size:14px;font-weight:700;letter-spacing:.02em;flex:1}
+.topbar-breadcrumb{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.topbar-breadcrumb span{color:var(--text)}
+.active-job-pill{display:flex;align-items:center;gap:8px;padding:5px 12px;border-radius:20px;background:var(--surface2);border:1px solid var(--border2);cursor:pointer;transition:all .15s;font-family:var(--mono);font-size:11px}
+.active-job-pill:hover{border-color:var(--blue);background:var(--blue-glow)}
+
+/* ── Page header ── */
+.page-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+.page-title{font-family:var(--mono);font-size:18px;font-weight:700;letter-spacing:-.02em}
+.page-subtitle{font-size:12px;color:var(--muted);margin-top:3px}
+
+/* ── Stat cards ── */
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px;position:relative;overflow:hidden;transition:border-color .2s}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.stat-card.blue::before{background:linear-gradient(90deg,transparent,var(--blue),transparent)}
+.stat-card.green::before{background:linear-gradient(90deg,transparent,var(--green),transparent)}
+.stat-card.amber::before{background:linear-gradient(90deg,transparent,var(--amber),transparent)}
+.stat-card.dim::before{background:linear-gradient(90deg,transparent,var(--border2),transparent)}
+.stat-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-family:var(--mono);margin-bottom:10px}
+.stat-value{font-family:var(--mono);font-size:28px;font-weight:700;line-height:1;letter-spacing:-.03em}
+.stat-value.blue{color:var(--blue)}
+.stat-value.green{color:var(--green)}
+.stat-value.amber{color:var(--amber)}
+.stat-delta{font-size:11px;color:var(--muted);margin-top:6px;font-family:var(--mono)}
+.stat-delta.up{color:var(--green)}
+
+/* ── Cards / panels ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden}
+.card-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card-title{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.card-body{padding:0}
+
+/* ── Tables ── */
+.data-table{width:100%;border-collapse:collapse;font-size:13px}
+.data-table th{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dimmed);padding:10px 16px;text-align:left;border-bottom:1px solid var(--border);font-weight:500;white-space:nowrap}
+.data-table td{padding:11px 16px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--text)}
+.data-table tbody tr{transition:background .1s;cursor:default}
+.data-table tbody tr:hover{background:var(--surface2)}
+.data-table tbody tr:last-child td{border-bottom:none}
+.data-table td.mono{font-family:var(--mono);font-size:12px}
+.data-table td.dim{color:var(--muted)}
+
+/* ── Progress bars ── */
+.progress-wrap{display:flex;align-items:center;gap:10px}
+.progress-bar{flex:1;height:5px;background:var(--surface3);border-radius:3px;overflow:hidden;position:relative}
+.progress-fill{height:100%;border-radius:3px;transition:width .4s ease;position:relative;overflow:hidden}
+.progress-fill::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent);animation:shimmer 1.8s infinite}
+@keyframes shimmer{to{left:200%}}
+.progress-fill.blue{background:linear-gradient(90deg,var(--blue),#6BA8FF)}
+.progress-fill.green{background:linear-gradient(90deg,var(--green),#6BEDB0);animation:none}
+.progress-fill.green::after{display:none}
+.progress-pct{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;min-width:32px;text-align:right}
+.stage-track{display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:6px}
+.stage-dot{width:6px;height:6px;border-radius:50%}
+.stage-dot.done{background:var(--green)}
+.stage-dot.active{background:var(--blue);box-shadow:0 0 6px var(--blue);animation:pulse-dot 1.2s ease infinite}
+.stage-dot.wait{background:var(--border2)}
+@keyframes pulse-dot{0%,100%{box-shadow:0 0 4px var(--blue)}50%{box-shadow:0 0 10px var(--blue)}}
+
+/* ── Status badges ── */
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;font-family:var(--mono);font-size:10px;font-weight:500;white-space:nowrap;letter-spacing:.04em}
+.badge .dot{width:5px;height:5px;border-radius:50%}
+.badge.running{background:var(--blue-glow);border:1px solid rgba(79,142,247,.3);color:var(--blue)}
+.badge.running .dot{background:var(--blue);animation:pulse-dot 1.2s ease infinite}
+.badge.done{background:var(--green-dim);border:1px solid rgba(61,214,140,.25);color:var(--green)}
+.badge.done .dot{background:var(--green)}
+.badge.failed{background:var(--red-dim);border:1px solid rgba(247,90,90,.25);color:var(--red)}
+.badge.failed .dot{background:var(--red)}
+.badge.queued{background:rgba(100,107,138,.1);border:1px solid var(--border2);color:var(--muted)}
+.badge.queued .dot{background:var(--muted)}
+.badge.cancelled{background:rgba(100,107,138,.1);border:1px solid var(--border2);color:var(--dimmed)}
+.badge.cancelling{background:var(--amber-dim);border:1px solid rgba(247,184,79,.25);color:var(--amber)}
+.badge.cancelling .dot{background:var(--amber)}
+.badge.skipped{background:rgba(100,107,138,.07);border:1px solid var(--border);color:var(--dimmed)}
+.badge.valid{background:var(--green-dim);border:1px solid rgba(61,214,140,.25);color:var(--green)}
+.badge.invalid{background:var(--red-dim);border:1px solid rgba(247,90,90,.25);color:var(--red)}
+
+/* ── Terminal log ── */
+.terminal{background:#090B10;border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;font-family:var(--mono);font-size:12px;position:relative}
+.terminal::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.04) 2px,rgba(0,0,0,.04) 4px);pointer-events:none;z-index:1}
+.terminal-header{background:var(--surface);border-bottom:1px solid var(--border);padding:8px 14px;display:flex;align-items:center;justify-content:space-between}
+.terminal-dots{display:flex;gap:6px}
+.terminal-dot{width:10px;height:10px;border-radius:50%}
+.terminal-dot:nth-child(1){background:#F75A5A}
+.terminal-dot:nth-child(2){background:#F7B84F}
+.terminal-dot:nth-child(3){background:#3DD68C}
+.terminal-title{font-size:10px;color:var(--dimmed);letter-spacing:.08em}
+.terminal-actions{display:flex;gap:8px}
+.terminal-body{height:280px;overflow-y:auto;padding:12px;position:relative;z-index:0}
+.log-line{line-height:1.7;white-space:pre-wrap;word-break:break-all}
+.log-line .prefix{font-weight:700}
+.log-line.info .prefix{color:#6B7ED4}
+.log-line.done .prefix{color:var(--green)}
+.log-line.error .prefix{color:var(--red)}
+.log-line.warn .prefix{color:var(--amber)}
+.log-line.progress .prefix{color:var(--blue)}
+.log-line.match .prefix{color:var(--cyan)}
+.log-line .msg{color:#909AAA}
+.log-ts{color:var(--dimmed);font-size:10px;margin-right:8px}
+
+/* ── Buttons ── */
+.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:var(--r);border:1px solid;cursor:pointer;font-family:var(--sans);font-size:13px;font-weight:500;transition:all .15s;white-space:nowrap;user-select:none;outline:none}
+.btn-primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn-primary:hover{background:#5F9BFF;border-color:#5F9BFF;box-shadow:0 0 16px var(--blue-glow)}
+.btn-secondary{background:var(--surface2);border-color:var(--border2);color:var(--text)}
+.btn-secondary:hover{background:var(--surface3);border-color:var(--border2)}
+.btn-ghost{background:transparent;border-color:var(--border);color:var(--muted)}
+.btn-ghost:hover{background:var(--surface2);color:var(--text);border-color:var(--border2)}
+.btn-danger{background:var(--red-dim);border-color:rgba(247,90,90,.3);color:var(--red)}
+.btn-danger:hover{background:rgba(247,90,90,.2)}
+.btn-sm{padding:5px 11px;font-size:12px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-icon{padding:6px;width:30px;height:30px;justify-content:center}
+
+/* ── Inputs ── */
+.input{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r);padding:8px 12px;color:var(--text);font-family:var(--sans);font-size:13px;outline:none;transition:border-color .15s;width:100%}
+.input:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-glow)}
+.input::placeholder{color:var(--dimmed)}
+.input-sm{padding:5px 10px;font-size:12px}
+label{font-size:12px;color:var(--muted);margin-bottom:4px;display:block;font-family:var(--mono);letter-spacing:.04em}
+.form-row{margin-bottom:14px}
+select.input{cursor:pointer}
+
+/* ── Tabs ── */
+.tabs{display:flex;gap:2px;background:var(--surface2);border-radius:var(--r);padding:3px}
+.tab{padding:6px 14px;border-radius:5px;cursor:pointer;font-size:12px;font-family:var(--mono);color:var(--muted);transition:all .15s;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab.active{background:var(--surface3);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.tab-count{background:var(--surface);border:1px solid var(--border2);border-radius:20px;padding:1px 7px;font-size:10px;color:var(--muted)}
+.tab.active .tab-count{color:var(--blue);border-color:rgba(79,142,247,.3)}
+
+/* ── Wizard ── */
+.wizard-steps{display:flex;gap:0;margin-bottom:28px;position:relative}
+.wizard-steps::before{content:'';position:absolute;top:15px;left:24px;right:24px;height:1px;background:var(--border)}
+.wizard-step{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1;position:relative}
+.step-circle{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;font-weight:700;border:2px solid;transition:all .3s;background:var(--bg);z-index:1}
+.step-circle.done{border-color:var(--green);background:var(--green-dim);color:var(--green)}
+.step-circle.active{border-color:var(--blue);background:var(--blue-glow);color:var(--blue);box-shadow:0 0 12px var(--blue-glow)}
+.step-circle.wait{border-color:var(--border2);color:var(--dimmed)}
+.step-label{font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--muted);text-align:center;white-space:nowrap}
+.step-label.active{color:var(--blue)}
+.step-label.done{color:var(--green)}
+
+/* ── Drop zone ── */
+.dropzone{border:2px dashed var(--border2);border-radius:var(--r2);padding:48px 32px;text-align:center;cursor:pointer;transition:all .2s;position:relative;overflow:hidden}
+.dropzone:hover,.dropzone.drag-over{border-color:var(--blue);background:var(--blue-glow)}
+.dropzone-icon{font-size:36px;margin-bottom:12px;opacity:.5}
+.dropzone-text{font-size:14px;color:var(--muted);margin-bottom:4px}
+.dropzone-hint{font-size:12px;color:var(--dimmed)}
+
+/* ── Video panels ── */
+.video-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;margin-bottom:12px;transition:border-color .15s}
+.video-panel.active-entry{border-color:rgba(79,142,247,.3)}
+.video-panel-header{padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+.video-panel-header:hover{background:var(--surface2)}
+.video-panel-meta{font-size:12px;color:var(--muted);font-family:var(--mono);margin-top:2px}
+.video-panel-body{border-top:1px solid var(--border);max-height:260px;overflow-y:auto}
+.video-row{display:flex;align-items:center;gap:12px;padding:9px 18px;border-bottom:1px solid var(--border);font-size:12px}
+.video-row:last-child{border-bottom:none}
+.video-row:hover{background:var(--surface2)}
+.video-title{flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.video-count-input{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r);padding:5px 10px;color:var(--text);font-family:var(--mono);font-size:12px;width:60px;text-align:center;outline:none}
+.video-count-input:focus{border-color:var(--blue)}
+
+/* ── Entry accordion ── */
+.entry-accordion{margin-bottom:8px}
+.entry-acc-header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);cursor:pointer;transition:all .15s}
+.entry-acc-header:hover{border-color:var(--border2)}
+.entry-acc-header.open{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:transparent}
+.entry-acc-arrow{transition:transform .2s;color:var(--muted);font-size:10px}
+.entry-acc-arrow.open{transform:rotate(90deg)}
+.entry-acc-body{background:var(--surface);border:1px solid var(--border);border-top:none;border-bottom-left-radius:var(--r2);border-bottom-right-radius:var(--r2)}
+
+/* ── Frame grid ── */
+.frame-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;padding:16px}
+.frame-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:all .15s;aspect-ratio:16/9}
+.frame-card:hover{border-color:var(--blue);transform:scale(1.02);box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.frame-card img{width:100%;height:100%;object-fit:cover;display:block}
+.frame-card .frame-name{font-family:var(--mono);font-size:9px;color:var(--muted);padding:4px 7px;background:rgba(0,0,0,.5);position:absolute;bottom:0;left:0;right:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frame-card-wrap{position:relative}
+
+/* ── Lightbox ── */
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:1000;display:flex;align-items:center;justify-content:center}
+.lightbox-img{max-width:90vw;max-height:85vh;border-radius:var(--r);box-shadow:0 8px 48px rgba(0,0,0,.8)}
+.lightbox-close{position:fixed;top:20px;right:24px;background:var(--surface);border:1px solid var(--border);border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;color:var(--muted);transition:all .15s}
+.lightbox-close:hover{color:var(--text);border-color:var(--border2)}
+.lightbox-nav{position:fixed;top:50%;transform:translateY(-50%);background:var(--surface);border:1px solid var(--border);border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;color:var(--muted);transition:all .15s}
+.lightbox-nav:hover{color:var(--text);border-color:var(--blue)}
+.lightbox-nav.prev{left:20px}
+.lightbox-nav.next{right:20px}
+.lightbox-info{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);padding:8px 18px;border-radius:20px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+
+/* ── Checkbox ── */
+.cbx{appearance:none;width:15px;height:15px;border:1.5px solid var(--border2);border-radius:3px;background:var(--surface2);cursor:pointer;flex-shrink:0;transition:all .15s;position:relative;margin:0}
+.cbx:checked{background:var(--blue);border-color:var(--blue)}
+.cbx:checked::after{content:'✓';position:absolute;top:-1px;left:1px;font-size:10px;color:#fff;font-weight:700}
+.cbx:indeterminate{background:var(--surface2);border-color:var(--blue)}
+.cbx:indeterminate::after{content:'─';position:absolute;top:-2px;left:2px;font-size:10px;color:var(--blue);font-weight:700}
+
+/* ── Divider ── */
+.divider{height:1px;background:var(--border);margin:20px 0}
+
+/* ── Grid layouts ── */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+.sidebar-layout{display:grid;grid-template-columns:1fr 360px;gap:18px}
+
+/* ── Empty state ── */
+.empty{text-align:center;padding:48px 32px;color:var(--muted)}
+.empty-icon{font-size:36px;margin-bottom:14px;opacity:.3}
+.empty-text{font-size:14px;margin-bottom:6px;color:var(--text);opacity:.5}
+.empty-sub{font-size:12px;color:var(--dimmed)}
+
+/* ── Toast ── */
+.toast-stack{position:fixed;bottom:24px;right:24px;display:flex;flex-direction:column;gap:8px;z-index:2000}
+.toast{display:flex;align-items:center;gap:10px;padding:11px 16px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r2);font-size:13px;box-shadow:0 4px 24px rgba(0,0,0,.5);animation:toast-in .25s ease;min-width:280px;max-width:380px}
+.toast.success{border-left:3px solid var(--green)}
+.toast.error{border-left:3px solid var(--red)}
+.toast.info{border-left:3px solid var(--blue)}
+.toast.warning{border-left:3px solid var(--amber)}
+@keyframes toast-in{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+
+/* ── Scan loading ── */
+.scan-item{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);margin-bottom:10px}
+.scan-spinner{width:16px;height:16px;border:2px solid var(--border2);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Chart wrapper ── */
+.chart-wrap{padding:16px;position:relative;height:260px}
+
+/* ── Misc ── */
+.text-mono{font-family:var(--mono)}
+.text-sm{font-size:12px}
+.text-xs{font-size:11px}
+.text-muted{color:var(--muted)}
+.text-blue{color:var(--blue)}
+.text-green{color:var(--green)}
+.text-amber{color:var(--amber)}
+.text-red{color:var(--red)}
+.flex{display:flex}.items-center{align-items:center}.justify-between{justify-content:space-between}.gap-8{gap:8px}.gap-12{gap:12px}.gap-16{gap:16px}
+.mt-4{margin-top:4px}.mt-8{margin-top:8px}.mt-12{margin-top:12px}.mt-16{margin-top:16px}.mb-4{margin-bottom:4px}.mb-12{margin-bottom:12px}.mb-16{margin-bottom:16px}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;background:var(--surface3);border:1px solid var(--border);font-family:var(--mono);font-size:10px;color:var(--muted)}
+
+/* ── Separator ── */
+.or-sep{display:flex;align-items:center;gap:12px;color:var(--dimmed);font-size:12px;margin:16px 0}
+.or-sep::before,.or-sep::after{content:'';flex:1;height:1px;background:var(--border)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback,useMemo}=React;
+const API='http://localhost:8000';
+const WS_BASE='ws://localhost:8000/ws';
+
+// ── API helpers ──────────────────────────────────────────────────────────────
+const api={
+  get:p=>fetch(`${API}${p}`).then(r=>r.json()).catch(()=>null),
+  post:(p,d)=>fetch(`${API}${p}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json()).catch(e=>{throw e}),
+  del:p=>fetch(`${API}${p}`,{method:'DELETE'}).then(r=>r.json()),
+  upload:(p,fd)=>fetch(`${API}${p}`,{method:'POST',body:fd}).then(r=>r.json()),
+};
+
+// ── Utilities ────────────────────────────────────────────────────────────────
+const fmtTime=iso=>{if(!iso)return'—';const d=new Date(iso),now=new Date(),diff=Math.floor((now-d)/1000);if(diff<60)return`${diff}s ago`;if(diff<3600)return`${Math.floor(diff/60)}m ago`;if(diff<86400)return`${Math.floor(diff/3600)}h ago`;return d.toLocaleDateString()};
+const fmtNum=n=>n==null?'—':n>=1000?`${(n/1000).toFixed(1)}k`:String(n);
+const classNames=(...a)=>a.filter(Boolean).join(' ');
+
+// ── Icons (SVG) ──────────────────────────────────────────────────────────────
+const Icon=({n,size=16,style})=>{
+  const icons={
+    dash:'M3 12h18M3 6h18M3 18h18',
+    job:'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
+    plus:'M12 5v14M5 12h14',
+    frame:'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z',
+    stats:'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+    check:'M5 13l4 4L19 7',
+    x:'M6 18L18 6M6 6l12 12',
+    arrow_r:'M9 5l7 7-7 7',
+    arrow_l:'M15 19l-7-7 7-7',
+    chevron_r:'M9 18l6-6-6-6',
+    upload:'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12',
+    refresh:'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15',
+    trash:'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
+    copy:'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z',
+    eye:'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z',
+    video:'M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z',
+    rocket:'M12 19l9 2-9-18-9 18 9-2zm0 0v-8',
+  };
+  return(<svg width={size}height={size}viewBox="0 0 24 24"fill="none"stroke="currentColor"strokeWidth="1.8"strokeLinecap="round"strokeLinejoin="round"style={style}><path d={icons[n]}/></svg>);
+};
+
+// ── Toast system ──────────────────────────────────────────────────────────────
+const ToastCtx=React.createContext(null);
+function ToastProvider({children}){
+  const[toasts,setToasts]=useState([]);
+  const push=useCallback((msg,type='info')=>{
+    const id=Date.now();
+    setToasts(t=>[...t,{id,msg,type}]);
+    setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),4000);
+  },[]);
+  return(<ToastCtx.Provider value={push}>
+    {children}
+    <div className="toast-stack">
+      {toasts.map(t=>(<div key={t.id}className={`toast ${t.type}`}>
+        <span style={{fontSize:16}}>{t.type==='success'?'✓':t.type==='error'?'✗':t.type==='warning'?'⚠':'ℹ'}</span>
+        <span>{t.msg}</span>
+      </div>))}
+    </div>
+  </ToastCtx.Provider>);
+}
+const useToast=()=>React.useContext(ToastCtx);
+
+// ── Status badge ──────────────────────────────────────────────────────────────
+function Badge({status,text}){
+  const s=status||'queued';
+  const labels={running:'Running',done:'Done',failed:'Failed',queued:'Queued',cancelled:'Cancelled',cancelling:'Cancelling',skipped:'Skipped',valid:'Valid',invalid:'Invalid'};
+  return(<span className={`badge ${s}`}><span className="dot"/>{text||labels[s]||s}</span>);
+}
+
+// ── Progress bar ──────────────────────────────────────────────────────────────
+function ProgressBar({pct,status,showPct=true,stages}){
+  const running=status==='running';
+  const clr=status==='done'?'green':'blue';
+  return(<>
+    <div className="progress-wrap">
+      <div className="progress-bar">
+        <div className={`progress-fill ${clr}`}style={{width:`${Math.min(pct||0,100)}%`}}/>
+      </div>
+      {showPct&&<span className="progress-pct">{pct||0}%</span>}
+    </div>
+    {stages&&<div className="stage-track">{stages.map((s,i)=>(<React.Fragment key={i}>{i>0&&<span style={{color:'var(--border2)'}}>›</span>}<span className={`stage-dot ${s.state}`}/><span style={{color:s.state==='active'?'var(--blue)':s.state==='done'?'var(--green)':'var(--dimmed)'}}>{s.label}</span></React.Fragment>))}</div>}
+  </>);
+}
+
+// ── Terminal log ──────────────────────────────────────────────────────────────
+function Terminal({lines,follow=true,height=280}){
+  const ref=useRef(null);
+  const[autoFollow,setAutoFollow]=useState(follow);
+  useEffect(()=>{if(autoFollow&&ref.current)ref.current.scrollTop=ref.current.scrollHeight},[lines,autoFollow]);
+  const classify=text=>{
+    const t=text||'';
+    if(t.includes('[DONE]')||t.includes('[MATCH'))return'done';
+    if(t.includes('[ERROR]'))return'error';
+    if(t.includes('[WARN]'))return'warn';
+    if(t.includes('[PROGRESS]'))return'progress';
+    if(t.includes('[SKIP]'))return'warn';
+    return'info';
+  };
+  const copyAll=()=>navigator.clipboard.writeText(lines.map(l=>l.text).join('\n'));
+  return(<div className="terminal">
+    <div className="terminal-header">
+      <div className="terminal-dots"><div className="terminal-dot"/><div className="terminal-dot"/><div className="terminal-dot"/></div>
+      <span className="terminal-title">LIVE OUTPUT</span>
+      <div className="terminal-actions" style={{display:'flex',gap:6}}>
+        <button className="btn btn-ghost btn-sm btn-icon"title="Copy all"onClick={copyAll}><Icon n="copy"size={12}/></button>
+        <button className={`btn btn-sm ${autoFollow?'btn-primary':'btn-ghost'}`}style={{fontSize:10,padding:'3px 8px'}}onClick={()=>setAutoFollow(f=>!f)}>{autoFollow?'⏸ Pause':'▶ Follow'}</button>
+      </div>
+    </div>
+    <div className="terminal-body"ref={ref}style={{height}}>
+      {lines.length===0&&<div style={{color:'var(--dimmed)',fontStyle:'italic',paddingTop:8}}>Waiting for output…</div>}
+      {lines.map((l,i)=>{
+        const cls=classify(l.text);
+        const parts=l.text.match(/^(\[[A-Z\s✓✗]+\])(.*)/);
+        return(<div key={i}className={`log-line ${cls}`}>
+          {l.ts&&<span className="log-ts">{new Date(l.ts).toLocaleTimeString('en',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}</span>}
+          {parts?<><span className="prefix">{parts[1]}</span><span className="msg">{parts[2]}</span></>:<span className="msg">{l.text}</span>}
+        </div>);
+      })}
+    </div>
+  </div>);
+}
+
+// ── Sidebar ──────────────────────────────────────────────────────────────────
+function Sidebar({page,onNav,activeJobs,pipelineOk}){
+  const nav=[
+    {id:'dashboard',label:'Dashboard',icon:'dash'},
+    {id:'new-job',label:'New Job',icon:'plus'},
+    {id:'jobs',label:'Jobs',icon:'job'},
+    {id:'frames',label:'Frame Viewer',icon:'frame'},
+    {id:'stats',label:'Dataset Stats',icon:'stats'},
+  ];
+  return(<div className="sidebar">
+    <div className="sidebar-logo">
+      <div className="sidebar-logo-mark">CD</div>
+      <div><div className="sidebar-logo-text">CarDataset</div><div className="sidebar-logo-sub">Pipeline v1.0</div></div>
+    </div>
+    <div className="sidebar-nav">
+      {nav.map(n=>(<div key={n.id}className={`nav-item${page===n.id?' active':''}`}onClick={()=>onNav(n.id)}>
+        <Icon n={n.icon}size={15}className="nav-icon"/>
+        <span>{n.label}</span>
+        {n.id==='jobs'&&activeJobs>0&&<span style={{marginLeft:'auto',background:'var(--blue)',borderRadius:'20px',padding:'1px 7px',fontSize:9,color:'#fff',fontFamily:'var(--mono)'}}>{activeJobs}</span>}
+      </div>))}
+    </div>
+    <div className="sidebar-footer">
+      <div style={{marginBottom:8}}>
+        <span className={`pipeline-pill${pipelineOk?'':' demo'}`}>
+          <span style={{width:6,height:6,borderRadius:'50%',background:pipelineOk?'var(--green)':'var(--amber)',display:'inline-block'}}/>
+          {pipelineOk?'Pipeline Active':'Demo Mode'}
+        </span>
+      </div>
+      <div style={{fontSize:10,color:'var(--dimmed)'}}>API: localhost:8000</div>
+    </div>
+  </div>);
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────────
+function Dashboard({onNav,onSelectJob}){
+  const[jobs,setJobs]=useState([]);
+  const[logs,setLogs]=useState([]);
+  const[selJob,setSelJob]=useState(null);
+  const[health,setHealth]=useState(null);
+  const wsRef=useRef(null);
+
+  useEffect(()=>{
+    api.get('/api/health').then(h=>{if(h)setHealth(h)});
+  },[]);
+
+  useEffect(()=>{
+    const load=()=>api.get('/api/jobs').then(d=>{if(d)setJobs(d.jobs||[])});
+    load();
+    const t=setInterval(load,2000);
+    return()=>clearInterval(t);
+  },[]);
+
+  useEffect(()=>{
+    if(!selJob)return;
+    if(wsRef.current)wsRef.current.close();
+    setLogs([]);
+    const ws=new WebSocket(`${WS_BASE}/${selJob}`);
+    ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='log')setLogs(l=>[...l.slice(-200),m])};
+    wsRef.current=ws;
+    return()=>ws.close();
+  },[selJob]);
+
+  const running=jobs.filter(j=>j.status==='running'||j.status==='cancelling');
+  const total_frames=jobs.reduce((a,j)=>a+Object.values(j.entry_stats||{}).reduce((b,e)=>b+(e.frames_final||0),0),0);
+  const total_dedup=jobs.reduce((a,j)=>a+Object.values(j.entry_stats||{}).reduce((b,e)=>b+(e.frames_deduped||0),0),0);
+
+  const stageFor=j=>{
+    const stages=['Scan','Match','Extract','Dedup'];
+    const s=j.current_stage||'';
+    const idx=s.includes('Dedup')?3:s.includes('Extract')?2:s.includes('Match')?1:j.status==='done'?4:0;
+    return stages.map((l,i)=>({label:l,state:i<idx?'done':i===idx&&j.status==='running'?'active':'wait'}));
+  };
+
+  return(<div className="page">
+    <div className="page-header">
+      <div><div className="page-title">Dashboard</div><div className="page-subtitle">Live pipeline overview</div></div>
+      <button className="btn btn-primary"onClick={()=>onNav('new-job')}><Icon n="plus"size={14}/>New Job</button>
+    </div>
+
+    <div className="stat-grid">
+      <div className="stat-card blue">
+        <div className="stat-label">Active Jobs</div>
+        <div className="stat-value blue">{running.length}</div>
+        <div className="stat-delta">{jobs.length} total jobs</div>
+      </div>
+      <div className="stat-card amber">
+        <div className="stat-label">Processing</div>
+        <div className="stat-value amber">{running.reduce((a,j)=>a+(j.total_videos||0)-(j.videos_done||0),0)}</div>
+        <div className="stat-delta">videos remaining</div>
+      </div>
+      <div className="stat-card green">
+        <div className="stat-label">Final Frames</div>
+        <div className="stat-value green">{fmtNum(total_frames)}</div>
+        <div className="stat-delta up">across all jobs</div>
+      </div>
+      <div className="stat-card dim">
+        <div className="stat-label">Pipeline</div>
+        <div className="stat-value"style={{fontSize:16,marginTop:4}}>{health?.pipeline?<span style={{color:'var(--green)',fontFamily:'var(--mono)',fontSize:14}}>● ACTIVE</span>:<span style={{color:'var(--amber)',fontFamily:'var(--mono)',fontSize:14}}>● DEMO</span>}</div>
+        <div className="stat-delta">API localhost:8000</div>
+      </div>
+    </div>
+
+    <div className="sidebar-layout">
+      <div>
+        <div className="card">
+          <div className="card-header">
+            <span className="card-title">Active &amp; Recent Jobs</span>
+            <button className="btn btn-ghost btn-sm"onClick={()=>onNav('jobs')}>All Jobs →</button>
+          </div>
+          <div className="card-body">
+            {jobs.length===0?(<div className="empty"><div className="empty-icon">📋</div><div className="empty-text">No jobs yet</div><div className="empty-sub">Create a new job to get started</div></div>):(
+              <table className="data-table">
+                <thead><tr><th>Job ID</th><th>Entry</th><th>Progress</th><th>Stage</th><th>Status</th></tr></thead>
+                <tbody>{[...jobs].reverse().slice(0,8).map(j=>(
+                  <tr key={j.job_id}style={{cursor:'pointer',background:selJob===j.job_id?'var(--blue-glow)':'undefined'}}onClick={()=>{setSelJob(j.job_id);if(onSelectJob)onSelectJob(j.job_id)}}>
+                    <td className="mono text-blue" style={{cursor:'pointer'}}onClick={e=>{e.stopPropagation();onNav('jobs');onSelectJob&&onSelectJob(j.job_id)}}>{j.job_id}</td>
+                    <td><div style={{fontSize:12}}>{j.current_entry||'—'}</div><div style={{fontSize:10,color:'var(--muted)',fontFamily:'var(--mono)'}}>{j.videos_done||0}/{j.total_videos||0} videos</div></td>
+                    <td style={{minWidth:160}}><ProgressBar pct={j.progress}status={j.status}stages={stageFor(j)}/></td>
+                    <td className="mono text-sm"style={{color:'var(--muted)',maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{j.current_stage||'—'}</td>
+                    <td><Badge status={j.status}/></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <Terminal lines={logs} height={320}/>
+        {!selJob&&<div style={{textAlign:'center',fontSize:11,color:'var(--dimmed)',marginTop:8,fontFamily:'var(--mono)'}}>← Click a job row to watch its live log</div>}
+      </div>
+    </div>
+  </div>);
+}
+
+// ── New Job Wizard ────────────────────────────────────────────────────────────
+function NewJob({onNav}){
+  const toast=useToast();
+  const[step,setStep]=useState(0);
+  const[entries,setEntries]=useState([]);
+  const[selEntries,setSelEntries]=useState([]);
+  const[scanResults,setScanResults]=useState([]);
+  const[scanning,setScanning]=useState(false);
+  const[scanProgress,setScanProgress]=useState(0);
+  const[videoSel,setVideoSel]=useState({});// ekey->array of {id,title,selected}
+  const[videoCount,setVideoCount]=useState({});// ekey->count
+  const fileRef=useRef(null);
+  const[dragging,setDragging]=useState(false);
+  const[prevFile,setPrevFile]=useState(null);
+
+  const STEPS=['Upload Excel','Review Entries','Select Videos','Launch'];
+
+  const handleFile=async f=>{
+    if(!f||!f.name.endsWith('.xlsx')){toast('Please upload a .xlsx file','error');return;}
+    const fd=new FormData();fd.append('file',f);
+    try{
+      const r=await api.upload('/api/upload-excel',fd);
+      setEntries(r.entries||[]);
+      setSelEntries((r.entries||[]).map((_,i)=>i));
+      setPrevFile(f.name);
+      setStep(1);
+      toast(`Loaded ${r.count} entries from ${f.name}`,'success');
+    }catch(e){toast('Failed to parse Excel: '+e.message,'error');}
+  };
+
+  const handleDrop=e=>{e.preventDefault();setDragging(false);const f=e.dataTransfer.files[0];if(f)handleFile(f)};
+
+  const toggleEntry=i=>setSelEntries(s=>s.includes(i)?s.filter(x=>x!==i):[...s,i]);
+  const toggleAll=()=>setSelEntries(s=>s.length===entries.length?[]:[...entries.keys()]);
+
+  const doScan=async()=>{
+    const sel=entries.filter((_,i)=>selEntries.includes(i));
+    setScanning(true);setScanProgress(0);setScanResults([]);
+    try{
+      const r=await api.post('/api/scan-videos',{entries:sel});
+      const results=r.results||[];
+      setScanResults(results);
+      const vs={},vc={};
+      results.forEach(res=>{
+        const k=`${res.make}__${res.model}`;
+        vs[k]=res.matched_videos||[];
+        vc[k]=res.matched_videos?.length||0;
+      });
+      setVideoSel(vs);setVideoCount(vc);
+      setScanProgress(100);
+      setStep(2);
+      const total=results.reduce((a,r)=>a+(r.matched_videos?.length||0),0);
+      toast(`Scan complete — ${total} videos matched across ${results.length} entries`,'success');
+    }catch(e){toast('Scan failed: '+e.message,'error');}
+    finally{setScanning(false);}
+  };
+
+  const toggleVideo=(ekey,idx)=>{
+    setVideoSel(vs=>({...vs,[ekey]:vs[ekey].map((v,i)=>i===idx?{...v,selected:!v.selected}:v)}));
+  };
+
+  const setCount=(ekey,cnt)=>{
+    const max=videoSel[ekey]?.length||0;
+    const n=Math.max(0,Math.min(cnt,max));
+    setVideoCount(vc=>({...vc,[ekey]:n}));
+    setVideoSel(vs=>({...vs,[ekey]:(vs[ekey]||[]).map((v,i)=>({...v,selected:i<n}))}));
+  };
+
+  const setGlobal=n=>{
+    const nw={};Object.keys(videoSel).forEach(k=>setCount(k,n));
+    scanResults.forEach(r=>{const k=`${r.make}__${r.model}`;nw[k]=Math.min(n,videoSel[k]?.length||0)});
+    setVideoCount(vc=>({...vc,...nw}));
+    Object.keys(videoSel).forEach(k=>{
+      const cnt=nw[k]??videoSel[k]?.length;
+      setVideoSel(vs=>({...vs,[k]:(vs[k]||[]).map((v,i)=>({...v,selected:i<cnt}))}));
+    });
+  };
+
+  const totalSel=Object.entries(videoSel).reduce((a,[k,v])=>a+(v.filter(x=>x.selected).length),0);
+
+  const doLaunch=async()=>{
+    const payload=scanResults.map(r=>{
+      const k=`${r.make}__${r.model}`;
+      return{make:r.make,model:r.model,youtube_url:entries.find(e=>e.make===r.make&&e.model===r.model)?.youtube_url||'',
+        videos:(videoSel[k]||[]).filter(v=>v.selected).map(v=>({id:v.id,title:v.title}))};
+    }).filter(e=>e.videos.length>0);
+    try{
+      const r=await api.post('/api/jobs/start',{entries:payload});
+      toast(`${r.job_id} launched — ${payload.length} entries, ${totalSel} videos`,'success');
+      onNav('jobs');
+    }catch(e){toast('Failed to start job: '+e.message,'error');}
+  };
+
+  const stepState=i=>i<step?'done':i===step?'active':'wait';
+
+  return(<div className="page">
+    <div className="page-header">
+      <div><div className="page-title">New Job</div><div className="page-subtitle">Configure and launch a dataset collection run</div></div>
+    </div>
+
+    <div className="wizard-steps">
+      {STEPS.map((label,i)=>(<div key={i}className="wizard-step">
+        <div className={`step-circle ${stepState(i)}`}>{stepState(i)==='done'?'✓':i+1}</div>
+        <div className={`step-label ${stepState(i)}`}>{label}</div>
+      </div>))}
+    </div>
+
+    {/* Step 0 — Upload */}
+    {step===0&&(<div style={{maxWidth:560,margin:'0 auto'}}>
+      <div className="dropzone"style={{marginBottom:20}}onDrop={handleDrop}onDragOver={e=>{e.preventDefault();setDragging(true)}}onDragLeave={()=>setDragging(false)}onClick={()=>fileRef.current.click()}className={`dropzone${dragging?' drag-over':''}`}>
+        <input ref={fileRef}type="file"accept=".xlsx"style={{display:'none'}}onChange={e=>handleFile(e.target.files[0])}/>
+        <div className="dropzone-icon">⬆</div>
+        <div className="dropzone-text">Drop your Excel file here</div>
+        <div className="dropzone-hint">or click to browse · accepts .xlsx</div>
+      </div>
+      {prevFile&&(<div className="card"style={{padding:16}}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-12"><span style={{fontSize:20}}>📄</span><div><div style={{fontSize:13,fontFamily:'var(--mono)'}}>{prevFile}</div><div className="text-xs text-muted">Last uploaded file</div></div></div>
+          <button className="btn btn-secondary btn-sm"onClick={()=>{setEntries(entries);setStep(1)}}>Use This File</button>
+        </div>
+      </div>)}
+    </div>)}
+
+    {/* Step 1 — Entries */}
+    {step===1&&(<div>
+      <div className="flex items-center justify-between mb-12">
+        <div style={{fontSize:13,color:'var(--muted)'}}><span style={{color:'var(--text)',fontFamily:'var(--mono)'}}>{selEntries.length}</span> of <span style={{fontFamily:'var(--mono)'}}>{entries.length}</span> entries selected</div>
+        <div className="flex gap-8">
+          <button className="btn btn-ghost btn-sm"onClick={toggleAll}>{selEntries.length===entries.length?'Deselect All':'Select All'}</button>
+          <button className="btn btn-secondary btn-sm"onClick={()=>setSelEntries(entries.map((e,i)=>e.youtube_url?i:-1).filter(i=>i>=0))}>Select Valid Only</button>
+        </div>
+      </div>
+      <div className="card">
+        <table className="data-table">
+          <thead><tr><th style={{width:36}}><input type="checkbox"className="cbx"checked={selEntries.length===entries.length}onChange={toggleAll}/></th><th>#</th><th>Make</th><th>Model</th><th>YouTube Channel</th><th>Status</th></tr></thead>
+          <tbody>{entries.map((e,i)=>(<tr key={i}style={{opacity:selEntries.includes(i)?1:.45}}>
+            <td><input type="checkbox"className="cbx"checked={selEntries.includes(i)}onChange={()=>toggleEntry(i)}/></td>
+            <td className="mono dim">{i+1}</td>
+            <td style={{fontWeight:500}}>{e.make}</td>
+            <td className="mono"style={{fontSize:13}}>{e.model}</td>
+            <td className="mono text-sm"style={{color:'var(--muted)',maxWidth:220}}><span className="truncate"style={{display:'block'}}>{e.youtube_url||<span style={{color:'var(--red)'}}>—</span>}</span></td>
+            <td>{e.youtube_url?<Badge status="valid"text="Valid"/>:<Badge status="invalid"text="No URL"/>}</td>
+          </tr>))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex justify-between mt-16">
+        <button className="btn btn-ghost"onClick={()=>setStep(0)}><Icon n="arrow_l"size={14}/>Back</button>
+        <button className="btn btn-primary"disabled={selEntries.length===0||scanning}onClick={doScan}>{scanning?<><span className="scan-spinner"style={{width:14,height:14,display:'inline-block',border:'2px solid rgba(255,255,255,.3)',borderTopColor:'#fff',borderRadius:'50%',animation:'spin .7s linear infinite'}}/> Scanning…</>:<>Scan YouTube Channels <Icon n="arrow_r"size={14}/></>}</button>
+      </div>
+    </div>)}
+
+    {/* Step 2 — Video selection */}
+    {step===2&&(<div>
+      <div className="card"style={{padding:14,marginBottom:16}}>
+        <div className="flex items-center justify-between">
+          <div style={{fontSize:13}}>Global override: process first <input className="video-count-input"style={{width:60,display:'inline-block',margin:'0 8px'}}type="number"min={0}placeholder="N"onChange={e=>setGlobal(parseInt(e.target.value)||0)}/> videos for <strong>all entries</strong></div>
+          <div style={{fontFamily:'var(--mono)',fontSize:13,color:'var(--blue)'}}>{totalSel} videos selected total</div>
+        </div>
+      </div>
+
+      {scanResults.map(r=>{
+        const k=`${r.make}__${r.model}`;
+        const vids=videoSel[k]||[];
+        const cnt=videoCount[k]??vids.length;
+        const [open,setOpen]=useState(false);
+        return(<div key={k}className="video-panel"style={{borderColor:vids.some(v=>v.selected)?'rgba(79,142,247,.3)':''}}>
+          <div className="video-panel-header"onClick={()=>setOpen(o=>!o)}>
+            <div style={{flex:1}}>
+              <div className="flex items-center gap-8">
+                <span style={{fontWeight:600}}>{r.make} {r.model}</span>
+                {r.error?<Badge status="failed"text={r.error}/>:<Badge status={vids.some(v=>v.selected)?'valid':'queued'}text={`${vids.filter(v=>v.selected).length}/${vids.length} selected`}/>}
+              </div>
+              <div className="video-panel-meta">{r.matched_videos?.length||0} videos matched</div>
+            </div>
+            <div className="flex items-center gap-12">
+              <div className="flex items-center gap-8">
+                <span style={{fontSize:12,color:'var(--muted)'}}>Process:</span>
+                <input className="video-count-input"type="number"min={0}max={vids.length}value={cnt}onClick={e=>e.stopPropagation()}onChange={e=>setCount(k,parseInt(e.target.value)||0)}/>
+                <span style={{fontSize:12,color:'var(--muted)'}}>of {vids.length}</span>
+              </div>
+              <span className="entry-acc-arrow"style={{transition:'transform .2s',transform:open?'rotate(90deg)':'none',color:'var(--muted)'}}>›</span>
+            </div>
+          </div>
+          {open&&(<div className="video-panel-body">
+            {vids.map((v,i)=>(<div key={i}className="video-row">
+              <input type="checkbox"className="cbx"checked={v.selected}onChange={()=>toggleVideo(k,i)}/>
+              <Icon n="video"size={12}style={{color:'var(--muted)',flexShrink:0}}/>
+              <span className="video-title">{v.title}</span>
+              <span className="tag">{v.id}</span>
+            </div>))}
+          </div>)}
+        </div>);
+      })}
+
+      <div className="flex justify-between mt-16">
+        <button className="btn btn-ghost"onClick={()=>setStep(1)}><Icon n="arrow_l"size={14}/>Back</button>
+        <button className="btn btn-primary"disabled={totalSel===0}onClick={()=>setStep(3)}>Review &amp; Launch <Icon n="arrow_r"size={14}/></button>
+      </div>
+    </div>)}
+
+    {/* Step 3 — Confirm */}
+    {step===3&&(<div style={{maxWidth:560,margin:'0 auto'}}>
+      <div className="card"style={{padding:24,marginBottom:16}}>
+        <div style={{fontFamily:'var(--mono)',fontSize:12,color:'var(--muted)',marginBottom:16,letterSpacing:'.06em',textTransform:'uppercase'}}>Job Summary</div>
+        <table style={{width:'100%',borderCollapse:'collapse',fontFamily:'var(--mono)',fontSize:13}}>
+          <tbody>
+            <tr><td style={{color:'var(--muted)',padding:'7px 0',width:160}}>Entries</td><td style={{color:'var(--text)'}}>{scanResults.length}</td></tr>
+            <tr><td style={{color:'var(--muted)',padding:'7px 0'}}>Total Videos</td><td style={{color:'var(--blue)',fontWeight:700}}>{totalSel}</td></tr>
+            <tr><td style={{color:'var(--muted)',padding:'7px 0'}}>Frames / sec</td><td>3 (default)</td></tr>
+            <tr><td style={{color:'var(--muted)',padding:'7px 0'}}>Output Root</td><td style={{color:'var(--muted)'}}>Dataset_coll/</td></tr>
+          </tbody>
+        </table>
+        <div className="divider"/>
+        <div style={{fontFamily:'var(--mono)',fontSize:11,color:'var(--muted)',marginBottom:10,letterSpacing:'.06em',textTransform:'uppercase'}}>Entries Breakdown</div>
+        {scanResults.map(r=>{
+          const k=`${r.make}__${r.model}`;
+          const n=(videoSel[k]||[]).filter(v=>v.selected).length;
+          return(<div key={k}className="flex justify-between"style={{padding:'5px 0',borderBottom:'1px solid var(--border)',fontSize:12}}>
+            <span style={{fontFamily:'var(--mono)'}}>{r.make} <strong>{r.model}</strong></span>
+            <span style={{color:n>0?'var(--text)':'var(--red)',fontFamily:'var(--mono)'}}>{n>0?`${n} videos`:'⚠ none selected'}</span>
+          </div>);
+        })}
+      </div>
+      <div className="flex justify-between">
+        <button className="btn btn-ghost"onClick={()=>setStep(2)}><Icon n="arrow_l"size={14}/>Back</button>
+        <button className="btn btn-primary"style={{background:'linear-gradient(135deg,#3B82F6,#4F8EF7)',padding:'10px 24px'}}onClick={doLaunch}><Icon n="rocket"size={14}/>Launch Job</button>
+      </div>
+    </div>)}
+  </div>);
+}
+
+// ── Jobs list ─────────────────────────────────────────────────────────────────
+function JobsList({onSelectJob}){
+  const[jobs,setJobs]=useState([]);
+  const toast=useToast();
+  useEffect(()=>{
+    const load=()=>api.get('/api/jobs').then(d=>{if(d)setJobs([...(d.jobs||[])].reverse())});
+    load();const t=setInterval(load,2000);return()=>clearInterval(t);
+  },[]);
+  const cancel=async(id,e)=>{e.stopPropagation();await api.del(`/api/jobs/${id}`);toast(`${id} cancellation requested`,'info')};
+  return(<div className="page">
+    <div className="page-header">
+      <div><div className="page-title">Jobs</div><div className="page-subtitle">{jobs.length} total · {jobs.filter(j=>j.status==='running').length} running</div></div>
+    </div>
+    {jobs.length===0?(<div className="empty"><div className="empty-icon">📋</div><div className="empty-text">No jobs yet</div><div className="empty-sub">Launch a new job to see it here</div></div>):(
+      <div className="card">
+        <table className="data-table">
+          <thead><tr><th>Job ID</th><th>Entries</th><th>Videos</th><th>Progress</th><th>Stage</th><th>Created</th><th>Status</th><th></th></tr></thead>
+          <tbody>{jobs.map(j=>(
+            <tr key={j.job_id}style={{cursor:'pointer'}}onClick={()=>onSelectJob(j.job_id)}>
+              <td className="mono text-blue">{j.job_id}</td>
+              <td className="mono">{Object.keys(j.entry_stats||{}).length}</td>
+              <td className="mono">{j.videos_done||0}/{j.total_videos||0}</td>
+              <td style={{minWidth:140}}><ProgressBar pct={j.progress}status={j.status}showPct/></td>
+              <td className="text-sm text-muted mono"style={{maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{j.current_stage||'—'}</td>
+              <td className="text-sm text-muted">{fmtTime(j.created_at)}</td>
+              <td><Badge status={j.status}/></td>
+              <td>{(j.status==='running'||j.status==='cancelling')&&<button className="btn btn-ghost btn-sm btn-icon"onClick={e=>cancel(j.job_id,e)}title="Cancel"><Icon n="x"size={12}/></button>}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    )}
+  </div>);
+}
+
+// ── Job detail ────────────────────────────────────────────────────────────────
+function JobDetail({jobId,onBack}){
+  const[job,setJob]=useState(null);
+  const[logs,setLogs]=useState([]);
+  const[openEntries,setOpenEntries]=useState({});
+  const toast=useToast();
+
+  useEffect(()=>{
+    if(!jobId)return;
+    api.get(`/api/jobs/${jobId}`).then(j=>{if(j)setJob(j)});
+    const t=setInterval(()=>api.get(`/api/jobs/${jobId}`).then(j=>{if(j)setJob(j)}),2000);
+    return()=>clearInterval(t);
+  },[jobId]);
+
+  useEffect(()=>{
+    if(!jobId)return;
+    const ws=new WebSocket(`${WS_BASE}/${jobId}`);
+    ws.onmessage=e=>{
+      const m=JSON.parse(e.data);
+      if(m.type==='log')setLogs(l=>[...l.slice(-300),m]);
+      if(m.type==='state'&&m.job)setJob(m.job);
+    };
+    return()=>ws.close();
+  },[jobId]);
+
+  if(!job)return(<div className="page"><div style={{color:'var(--muted)',fontFamily:'var(--mono)'}}>Loading…</div></div>);
+
+  const toggleEntry=k=>setOpenEntries(o=>({...o,[k]:!o[k]}));
+  const cancel=async()=>{await api.del(`/api/jobs/${jobId}`);toast(`${jobId} cancellation requested`,'info')};
+
+  const stageFor=()=>{
+    const s=job.current_stage||'';
+    const stages=['Scan','Match','Extract','Dedup'];
+    const idx=s.includes('Dedup')?3:s.includes('Extract')?2:s.includes('Match')?1:job.status==='done'?4:0;
+    return stages.map((l,i)=>({label:l,state:i<idx?'done':i===idx&&job.status==='running'?'active':'wait'}));
+  };
+
+  return(<div className="page">
+    <div className="page-header">
+      <div>
+        <div className="flex items-center gap-12">
+          <button className="btn btn-ghost btn-sm"onClick={onBack}><Icon n="arrow_l"size={12}/>Jobs</button>
+          <div className="page-title">{job.job_id}</div>
+          <Badge status={job.status}/>
+        </div>
+        <div className="page-subtitle mt-4">Started {fmtTime(job.created_at)} · {job.total_videos} videos total</div>
+      </div>
+      {(job.status==='running')&&<button className="btn btn-danger"onClick={cancel}><Icon n="x"size={13}/>Cancel Job</button>}
+    </div>
+
+    <div className="card"style={{padding:18,marginBottom:18}}>
+      <div className="flex items-center justify-between"style={{marginBottom:10}}>
+        <span style={{fontFamily:'var(--mono)',fontSize:12,color:'var(--muted)'}}>OVERALL PROGRESS</span>
+        <span style={{fontFamily:'var(--mono)',fontSize:12}}>{job.current_stage||'—'}</span>
+      </div>
+      <ProgressBar pct={job.progress}status={job.status}stages={stageFor()}/>
+    </div>
+
+    <div className="sidebar-layout">
+      <div>
+        <div style={{fontFamily:'var(--mono)',fontSize:10,letterSpacing:'.1em',textTransform:'uppercase',color:'var(--dimmed)',marginBottom:12}}>Entries ({Object.keys(job.entry_stats||{}).length})</div>
+        {Object.entries(job.entry_stats||{}).map(([k,es])=>{
+          const isOpen=openEntries[k];
+          return(<div key={k}className="entry-accordion">
+            <div className={`entry-acc-header${isOpen?' open':''}`}onClick={()=>toggleEntry(k)}>
+              <span className={`entry-acc-arrow${isOpen?' open':''}`}>›</span>
+              <div style={{flex:1}}>
+                <div className="flex items-center gap-8"><span style={{fontWeight:600}}>{es.make} {es.model}</span><Badge status={es.status}/></div>
+                <div style={{fontSize:11,color:'var(--muted)',fontFamily:'var(--mono)',marginTop:3}}>{es.videos_done}/{es.videos_total} videos · {fmtNum(es.frames_final)} final frames</div>
+              </div>
+            </div>
+            {isOpen&&(<div className="entry-acc-body">
+              <table className="data-table"style={{fontSize:12}}>
+                <thead><tr><th>Video</th><th>Frames</th><th>Final</th><th>Ignored</th><th>Status</th></tr></thead>
+                <tbody>{(es.video_stats||[]).map((v,i)=>(<tr key={i}>
+                  <td style={{maxWidth:200,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{v.title}</td>
+                  <td className="mono">{v.frames}</td>
+                  <td className="mono"style={{color:'var(--green)'}}>{v.final}</td>
+                  <td className="mono"style={{color:'var(--muted)'}}>{v.ignored}</td>
+                  <td><Badge status={v.status}/></td>
+                </tr>))}{(es.video_stats||[]).length===0&&(<tr><td colSpan={5}style={{color:'var(--dimmed)',fontSize:12,padding:12}}>No videos processed yet</td></tr>)}</tbody>
+              </table>
+            </div>)}
+          </div>);
+        })}
+      </div>
+      <Terminal lines={logs} height={400}/>
+    </div>
+  </div>);
+}
+
+// ── Frame Viewer ──────────────────────────────────────────────────────────────
+function FrameViewer(){
+  const[make,setMake]=useState('');const[model,setModel]=useState('');
+  const[folder,setFolder]=useState('final');
+  const[frames,setFrames]=useState([]);const[counts,setCounts]=useState({});
+  const[lightbox,setLightbox]=useState(null);
+  const[makes,setMakes]=useState([]);const[models,setModels]=useState([]);
+
+  useEffect(()=>{
+    api.get('/api/stats').then(d=>{
+      if(!d)return;
+      const ms=[...new Set((d.stats||[]).map(s=>s.make))];
+      setMakes(ms);if(ms.length>0&&!make){setMake(ms[0]);}
+    });
+  },[]);
+
+  useEffect(()=>{
+    if(!make)return;
+    api.get('/api/stats').then(d=>{
+      const ms=(d?.stats||[]).filter(s=>s.make===make).map(s=>s.model);
+      setModels(ms);if(ms.length>0)setModel(ms[0]);
+    });
+  },[make]);
+
+  useEffect(()=>{
+    if(!make||!model)return;
+    const mk=make.replace(/ /g,'_'),md=model.replace(/ /g,'_');
+    const folders=['final','saved','ignored','deduped'];
+    Promise.all(folders.map(f=>api.get(`/api/frames/${mk}/${md}?folder=${f}`))).then(results=>{
+      const c={};folders.forEach((f,i)=>c[f]=results[i]?.count||0);
+      setCounts(c);
+    });
+  },[make,model]);
+
+  useEffect(()=>{
+    if(!make||!model)return;
+    const mk=make.replace(/ /g,'_'),md=model.replace(/ /g,'_');
+    api.get(`/api/frames/${mk}/${md}?folder=${folder}`).then(d=>setFrames(d?.frames||[]));
+  },[make,model,folder]);
+
+  const imgUrl=(filename)=>{
+    const mk=make.replace(/ /g,'_'),md=model.replace(/ /g,'_');
+    return`${API}/img/${mk}/${md}/${folder}/${filename}`;
+  };
+  const prev=()=>setLightbox(l=>l>0?l-1:frames.length-1);
+  const next=()=>setLightbox(l=>l<frames.length-1?l+1:0);
+
+  useEffect(()=>{
+    if(lightbox===null)return;
+    const h=e=>{if(e.key==='Escape')setLightbox(null);if(e.key==='ArrowLeft')prev();if(e.key==='ArrowRight')next();};
+    window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);
+  },[lightbox,frames]);
+
+  const folderTabs=[
+    {id:'final',label:'Final'},
+    {id:'deduped',label:'Deduped'},
+    {id:'saved',label:'Saved'},
+    {id:'ignored',label:'Ignored'},
+  ];
+
+  return(<div className="page">
+    <div className="page-header">
+      <div><div className="page-title">Frame Viewer</div><div className="page-subtitle">Browse extracted frames by folder</div></div>
+    </div>
+
+    <div className="flex items-center gap-12 mb-16">
+      <div><label>Make</label><select className="input"style={{width:140}}value={make}onChange={e=>{setMake(e.target.value);setModel('');}}>
+        {makes.length===0?<option value="">—</option>:makes.map(m=>(<option key={m}value={m}>{m}</option>))}
+      </select></div>
+      <div><label>Model</label><select className="input"style={{width:140}}value={model}onChange={e=>setModel(e.target.value)}>
+        {models.map(m=>(<option key={m}value={m}>{m}</option>))}
+      </select></div>
+      <div style={{marginTop:'auto'}}>
+        <div className="tabs">
+          {folderTabs.map(t=>(<div key={t.id}className={`tab${folder===t.id?' active':''}`}onClick={()=>setFolder(t.id)}>
+            {t.label}<span className="tab-count">{counts[t.id]??'—'}</span>
+          </div>))}
+        </div>
+      </div>
+    </div>
+
+    {!make||!model?(<div className="empty"><div className="empty-icon">🖼</div><div className="empty-text">Select a Make and Model</div><div className="empty-sub">Run a job first to collect frames</div></div>):
+    frames.length===0?(<div className="empty"><div className="empty-icon">📂</div><div className="empty-text">No frames in {folder}</div><div className="empty-sub">Process videos for {make} {model} to collect frames</div></div>):(
+      <div className="card">
+        <div className="card-header"><span className="card-title">{frames.length} frames · {make} {model} / {folder}</span></div>
+        <div className="frame-grid">
+          {frames.slice(0,120).map((f,i)=>(<div key={i}className="frame-card-wrap"onClick={()=>setLightbox(i)}>
+            <div className="frame-card"><img src={imgUrl(f)}alt={f}loading="lazy"onError={e=>{e.target.style.display='none'}}/><div className="frame-name">{f}</div></div>
+          </div>))}
+        </div>
+        {frames.length>120&&<div style={{textAlign:'center',padding:14,color:'var(--muted)',fontSize:12,fontFamily:'var(--mono)'}}>Showing 120 of {frames.length} frames</div>}
+      </div>
+    )}
+
+    {lightbox!==null&&(<div className="lightbox"onClick={()=>setLightbox(null)}>
+      <img className="lightbox-img"src={imgUrl(frames[lightbox])}alt=""onClick={e=>e.stopPropagation()}/>
+      <div className="lightbox-close"onClick={()=>setLightbox(null)}>✕</div>
+      <div className="lightbox-nav prev"onClick={e=>{e.stopPropagation();prev()}}>‹</div>
+      <div className="lightbox-nav next"onClick={e=>{e.stopPropagation();next()}}>›</div>
+      <div className="lightbox-info">{frames[lightbox]} · {lightbox+1}/{frames.length}</div>
+    </div>)}
+  </div>);
+}
+
+// ── Dataset Stats ─────────────────────────────────────────────────────────────
+function DatasetStats(){
+  const[stats,setStats]=useState([]);
+  const[selModel,setSelModel]=useState(null);
+  const chartRef=useRef(null);const chartInst=useRef(null);
+
+  useEffect(()=>{api.get('/api/stats').then(d=>{if(d){setStats(d.stats||[]);if(d.stats?.length>0)setSelModel(`${d.stats[0].make}__${d.stats[0].model}`);}});},[]);
+
+  useEffect(()=>{
+    if(!chartRef.current||stats.length===0)return;
+    if(chartInst.current)chartInst.current.destroy();
+    const top=stats.slice().sort((a,b)=>b.frames_final-a.frames_final).slice(0,10);
+    chartInst.current=new Chart(chartRef.current,{
+      type:'bar',
+      data:{
+        labels:top.map(s=>`${s.make} ${s.model}`),
+        datasets:[
+          {label:'Final',data:top.map(s=>s.frames_final),backgroundColor:'rgba(61,214,140,.7)',borderColor:'var(--green)',borderWidth:1},
+          {label:'Deduped',data:top.map(s=>s.frames_deduped),backgroundColor:'rgba(79,142,247,.6)',borderColor:'var(--blue)',borderWidth:1},
+          {label:'Ignored',data:top.map(s=>s.frames_ignored),backgroundColor:'rgba(100,107,138,.25)',borderColor:'var(--border2)',borderWidth:1},
+        ]
+      },
+      options:{
+        indexAxis:'y',responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{labels:{color:'#636B8A',font:{family:'JetBrains Mono',size:10}}}},
+        scales:{
+          x:{grid:{color:'rgba(46,50,72,.6)'},ticks:{color:'#636B8A',font:{family:'JetBrains Mono',size:10}}},
+          y:{grid:{color:'transparent'},ticks:{color:'#DDE1F0',font:{family:'JetBrains Mono',size:10}}}
+        }
+      }
+    });
+    return()=>{if(chartInst.current)chartInst.current.destroy()};
+  },[stats]);
+
+  const selData=stats.find(s=>`${s.make}__${s.model}`===selModel);
+  const totalFinal=stats.reduce((a,s)=>a+(s.frames_final||0),0);
+  const totalDedup=stats.reduce((a,s)=>a+(s.frames_deduped||0),0);
+
+  return(<div className="page">
+    <div className="page-header">
+      <div><div className="page-title">Dataset Stats</div><div className="page-subtitle">Frames collected per make/model</div></div>
+    </div>
+
+    <div className="stat-grid">
+      <div className="stat-card green"><div className="stat-label">Total Models</div><div className="stat-value green">{stats.length}</div></div>
+      <div className="stat-card blue"><div className="stat-label">Total Final Frames</div><div className="stat-value blue">{fmtNum(totalFinal)}</div></div>
+      <div className="stat-card amber"><div className="stat-label">After Dedup</div><div className="stat-value amber">{fmtNum(totalDedup)}</div></div>
+      <div className="stat-card dim"><div className="stat-label">Avg Dedup Reduction</div><div className="stat-value"style={{fontSize:22}}>{stats.length?Math.round(stats.reduce((a,s)=>a+(s.dedup_pct||0),0)/stats.length)+'%':'—'}</div></div>
+    </div>
+
+    {stats.length===0?(<div className="empty"><div className="empty-icon">📊</div><div className="empty-text">No data yet</div><div className="empty-sub">Run a job to start collecting statistics</div></div>):(
+      <div className="two-col"style={{alignItems:'start'}}>
+        <div>
+          <div className="card"style={{marginBottom:18}}>
+            <div className="card-header"><span className="card-title">Frames per Model (Top 10)</span></div>
+            <div className="chart-wrap"><canvas ref={chartRef}/></div>
+          </div>
+        </div>
+        <div>
+          <div className="card">
+            <div className="card-header"><span className="card-title">Per-Model Table</span></div>
+            <table className="data-table">
+              <thead><tr><th>Make</th><th>Model</th><th>Final</th><th>Deduped</th><th>Reduction</th></tr></thead>
+              <tbody>{stats.map(s=>{
+                const k=`${s.make}__${s.model}`;
+                return(<tr key={k}style={{background:selModel===k?'var(--blue-glow)':'',cursor:'pointer'}}onClick={()=>setSelModel(selModel===k?null:k)}>
+                  <td>{s.make}</td>
+                  <td className="mono"style={{fontWeight:600}}>{s.model}</td>
+                  <td className="mono text-green">{fmtNum(s.frames_final)}</td>
+                  <td className="mono text-blue">{fmtNum(s.frames_deduped)||'—'}</td>
+                  <td className="mono"style={{color:s.dedup_pct>50?'var(--amber)':'var(--muted)'}}>{s.dedup_pct?`${s.dedup_pct}%`:'—'}</td>
+                </tr>);
+              })}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    )}
+  </div>);
+}
+
+// ── App root ──────────────────────────────────────────────────────────────────
+function App(){
+  const[page,setPage]=useState('dashboard');
+  const[jobId,setJobId]=useState(null);
+  const[jobs,setJobs]=useState([]);
+  const[pipelineOk,setPipelineOk]=useState(false);
+
+  useEffect(()=>{
+    api.get('/api/health').then(h=>{if(h)setPipelineOk(!!h.pipeline)});
+    const load=()=>api.get('/api/jobs').then(d=>{if(d)setJobs(d.jobs||[])});
+    load();const t=setInterval(load,3000);return()=>clearInterval(t);
+  },[]);
+
+  const activeJobs=jobs.filter(j=>j.status==='running').length;
+
+  const nav=pg=>{setPage(pg);if(pg!=='job-detail')setJobId(null)};
+  const goJob=id=>{setJobId(id);setPage('job-detail')};
+
+  const title={dashboard:'Dashboard','new-job':'New Job',jobs:'Jobs',frames:'Frame Viewer',stats:'Dataset Stats','job-detail':jobId||'Job Detail'}[page];
+
+  return(<ToastProvider>
+    <div className="app">
+      <Sidebar page={page}onNav={nav}activeJobs={activeJobs}pipelineOk={pipelineOk}/>
+      <div className="content">
+        <div className="topbar">
+          <div className="topbar-breadcrumb"><span>{title}</span></div>
+          <div style={{flex:1}}/>
+          {activeJobs>0&&(<div className="active-job-pill"onClick={()=>nav('jobs')}>
+            <span style={{width:7,height:7,borderRadius:'50%',background:'var(--blue)',display:'inline-block',animation:'pulse-dot 1.2s ease infinite'}}/>
+            <span style={{fontFamily:'var(--mono)',fontSize:11}}>{activeJobs} job{activeJobs>1?'s':''} running</span>
+          </div>)}
+          <button className="btn btn-primary btn-sm"onClick={()=>nav('new-job')}><Icon n="plus"size={13}/>New Job</button>
+        </div>
+
+        {page==='dashboard'&&<Dashboard onNav={nav}onSelectJob={goJob}/>}
+        {page==='new-job'&&<NewJob onNav={nav}/>}
+        {page==='jobs'&&<JobsList onSelectJob={goJob}/>}
+        {page==='job-detail'&&<JobDetail jobId={jobId}onBack={()=>nav('jobs')}/>}
+        {page==='frames'&&<FrameViewer/>}
+        {page==='stats'&&<DatasetStats/>}
+      </div>
+    </div>
+  </ToastProvider>);
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>

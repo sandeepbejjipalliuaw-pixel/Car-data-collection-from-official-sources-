@@ -1,0 +1,1804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CarDataset Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ─── RESET & VARIABLES ─────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0C0E16;
+  --bg2:       #111422;
+  --surface:   #181B2A;
+  --surface2:  #1F2338;
+  --surface3:  #272B42;
+  --border:    #2A2F4A;
+  --border2:   #353B5C;
+  --text:      #D8DCF0;
+  --text2:     #8890B4;
+  --text3:     #555E82;
+  --blue:      #4F8EF7;
+  --blue-dim:  #2A4A8A;
+  --green:     #3DD68C;
+  --green-dim: #1A5C3C;
+  --amber:     #F7B84F;
+  --amber-dim: #7A5520;
+  --red:       #F75A5A;
+  --red-dim:   #6B2222;
+  --purple:    #9F7AEA;
+  --nav-h:     52px;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-body: 'IBM Plex Sans', sans-serif;
+  --r:         6px;
+  --r2:        10px;
+}
+
+html { font-size: 14px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── SCROLLBAR ──────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+/* ─── TOPNAV ─────────────────────────────────────────────────────────────── */
+#topnav {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--nav-h);
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 0;
+  z-index: 100; padding: 0 20px;
+}
+.nav-logo {
+  font-family: var(--font-mono); font-weight: 700; font-size: 13px;
+  color: var(--blue); letter-spacing: .08em; margin-right: 28px;
+  display: flex; align-items: center; gap: 8px;
+}
+.nav-logo svg { width: 18px; height: 18px; }
+.nav-links { display: flex; gap: 2px; flex: 1; }
+.nav-link {
+  padding: 6px 14px; border-radius: var(--r); cursor: pointer;
+  font-size: 12.5px; font-weight: 500; color: var(--text2);
+  transition: all .15s; user-select: none; white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.nav-link:hover { background: var(--surface); color: var(--text); }
+.nav-link.active { background: var(--surface2); color: var(--blue); }
+.nav-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.active-job-pill {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 20px; padding: 4px 12px 4px 8px;
+  cursor: pointer; transition: all .15s;
+}
+.active-job-pill:hover { border-color: var(--blue); }
+.active-job-pill .pill-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green); animation: pulse 1.5s infinite;
+}
+.active-job-pill .pill-text { font-family: var(--font-mono); font-size: 11px; color: var(--text2); }
+.active-job-pill .pill-pct { font-family: var(--font-mono); font-size: 11px; color: var(--green); font-weight: 700; }
+@keyframes pulse {
+  0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(61,214,140,.4)}
+  50%{opacity:.8;box-shadow:0 0 0 4px rgba(61,214,140,0)}
+}
+
+/* ─── MAIN ───────────────────────────────────────────────────────────────── */
+#app {
+  margin-top: var(--nav-h);
+  padding: 24px;
+  min-height: calc(100vh - var(--nav-h));
+}
+
+/* ─── TYPOGRAPHY ─────────────────────────────────────────────────────────── */
+h1 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+h2 { font-size: 15px; font-weight: 600; }
+h3 { font-size: 13px; font-weight: 600; font-family: var(--font-mono); color: var(--text2); text-transform: uppercase; letter-spacing: .08em; }
+.mono { font-family: var(--font-mono); }
+
+/* ─── LAYOUT HELPERS ────────────────────────────────────────────────────── */
+.flex { display: flex; }
+.flex-col { display: flex; flex-direction: column; }
+.items-center { align-items: center; }
+.gap-8 { gap: 8px; }
+.gap-12 { gap: 12px; }
+.gap-16 { gap: 16px; }
+.gap-20 { gap: 20px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.ml-auto { margin-left: auto; }
+.mt-8 { margin-top: 8px; }
+.mt-16 { margin-top: 16px; }
+.mt-20 { margin-top: 20px; }
+.w-full { width: 100%; }
+.overflow-hidden { overflow: hidden; }
+
+/* ─── CARDS ──────────────────────────────────────────────────────────────── */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r2); padding: 18px;
+}
+.card-sm { padding: 14px; }
+.card:hover { border-color: var(--border2); }
+
+/* ─── STAT CARDS ─────────────────────────────────────────────────────────── */
+.stat-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r2); padding: 18px 20px;
+  position: relative; overflow: hidden;
+  animation: fadeInUp .3s ease both;
+}
+.stat-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+}
+.stat-card.blue::before { background: var(--blue); }
+.stat-card.green::before { background: var(--green); }
+.stat-card.amber::before { background: var(--amber); }
+.stat-card.dim::before { background: var(--text3); }
+.stat-label { font-size: 11px; font-weight: 500; color: var(--text3); text-transform: uppercase; letter-spacing: .1em; font-family: var(--font-mono); }
+.stat-value { font-family: var(--font-mono); font-size: 28px; font-weight: 700; color: var(--text); margin-top: 6px; line-height: 1; }
+.stat-delta { font-size: 11px; font-family: var(--font-mono); margin-top: 6px; color: var(--text3); }
+.stat-delta.up { color: var(--green); }
+.stat-icon { position: absolute; right: 16px; top: 16px; opacity: .15; font-size: 22px; }
+
+/* ─── BUTTONS ────────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 16px; border-radius: var(--r); border: none; cursor: pointer;
+  font-size: 12.5px; font-weight: 500; font-family: var(--font-body);
+  transition: all .15s; user-select: none; white-space: nowrap;
+}
+.btn-primary { background: var(--blue); color: #fff; }
+.btn-primary:hover { background: #6a9ff9; }
+.btn-success { background: var(--green); color: #0a1f14; }
+.btn-success:hover { filter: brightness(1.1); }
+.btn-ghost { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+.btn-ghost:hover { background: var(--surface3); color: var(--text); }
+.btn-danger { background: var(--red-dim); color: var(--red); border: 1px solid var(--red-dim); }
+.btn-danger:hover { background: var(--red); color: #fff; }
+.btn-sm { padding: 5px 11px; font-size: 11.5px; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn-icon { padding: 7px; }
+
+/* ─── STATUS BADGES ──────────────────────────────────────────────────────── */
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 20px;
+  font-size: 11px; font-weight: 500; font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.badge-running  { background: rgba(79,142,247,.15); color: var(--blue); }
+.badge-done     { background: rgba(61,214,140,.12); color: var(--green); }
+.badge-queued   { background: rgba(255,255,255,.06); color: var(--text3); }
+.badge-failed   { background: rgba(247,90,90,.15); color: var(--red); }
+.badge-cancelled{ background: rgba(255,255,255,.06); color: var(--text3); }
+.badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge-running .dot { animation: pulse 1.5s infinite; }
+
+/* ─── TABLES ─────────────────────────────────────────────────────────────── */
+.table-wrap { overflow-x: auto; border-radius: var(--r2); border: 1px solid var(--border); }
+table { width: 100%; border-collapse: collapse; }
+thead tr { background: var(--surface2); }
+th {
+  padding: 10px 14px; text-align: left;
+  font-size: 11px; font-weight: 600; color: var(--text3);
+  text-transform: uppercase; letter-spacing: .08em; font-family: var(--font-mono);
+  border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+td { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+tbody tr { background: var(--surface); transition: background .1s; cursor: pointer; }
+tbody tr:hover { background: var(--surface2); }
+tbody tr:last-child td { border-bottom: none; }
+
+/* ─── PROGRESS BAR ───────────────────────────────────────────────────────── */
+.progress-wrap { width: 100%; height: 5px; background: var(--surface3); border-radius: 3px; overflow: hidden; }
+.progress-bar { height: 100%; border-radius: 3px; transition: width .4s ease; }
+.progress-bar.blue  { background: var(--blue); }
+.progress-bar.green { background: var(--green); }
+.progress-bar.amber { background: var(--amber); }
+
+/* ─── STAGE INDICATOR ────────────────────────────────────────────────────── */
+.stages { display: flex; align-items: center; gap: 0; }
+.stage-item { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; }
+.stage-item .s-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--surface3); border: 1.5px solid var(--border2); transition: all .3s; }
+.stage-item.done .s-dot { background: var(--green); border-color: var(--green); }
+.stage-item.active .s-dot { background: var(--blue); border-color: var(--blue); animation: pulse 1.5s infinite; }
+.stage-item .s-label { color: var(--text3); transition: color .3s; }
+.stage-item.done .s-label { color: var(--green); }
+.stage-item.active .s-label { color: var(--blue); }
+.stage-arrow { width: 24px; height: 1px; background: var(--border); margin: 0 4px; }
+.stage-arrow.done { background: var(--green-dim); }
+
+/* ─── TERMINAL / LOG ─────────────────────────────────────────────────────── */
+.terminal {
+  background: #080A10; border: 1px solid var(--border);
+  border-radius: var(--r2); padding: 14px;
+  font-family: var(--font-mono); font-size: 11.5px;
+  line-height: 1.7; overflow-y: auto;
+  position: relative;
+}
+.terminal::before {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none; border-radius: var(--r2);
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,.008) 2px, rgba(255,255,255,.008) 4px);
+}
+.log-entry { white-space: pre-wrap; word-break: break-all; }
+.log-info    { color: #8890B4; }
+.log-match   { color: #3DD68C; }
+.log-skip    { color: #555E82; }
+.log-warn    { color: #F7B84F; }
+.log-error   { color: #F75A5A; }
+.log-progress{ color: #4F8EF7; }
+.log-success { color: #9F7AEA; }
+.term-empty { color: var(--text3); font-style: italic; padding: 20px; text-align: center; }
+
+/* ─── WIZARD STEPS ───────────────────────────────────────────────────────── */
+.wizard-steps { display: flex; align-items: center; gap: 0; margin-bottom: 24px; }
+.wizard-step { display: flex; align-items: center; gap: 10px; }
+.wizard-step .step-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface3); border: 2px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--text3);
+  transition: all .2s; flex-shrink: 0;
+}
+.wizard-step.active .step-num { background: var(--blue); border-color: var(--blue); color: #fff; }
+.wizard-step.done .step-num { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+.wizard-step .step-label { font-size: 12px; color: var(--text3); white-space: nowrap; }
+.wizard-step.active .step-label { color: var(--text); font-weight: 500; }
+.wizard-connector { flex: 1; height: 1px; background: var(--border); margin: 0 8px; min-width: 20px; }
+.wizard-connector.done { background: var(--green-dim); }
+
+/* ─── FORM ELEMENTS ──────────────────────────────────────────────────────── */
+.input, .select {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--r); color: var(--text);
+  font-family: var(--font-body); font-size: 13px;
+  padding: 8px 12px; outline: none; transition: border .15s;
+}
+.input:focus, .select:focus { border-color: var(--blue); }
+.input::placeholder { color: var(--text3); }
+select.select option { background: var(--surface2); }
+.input-sm { padding: 5px 10px; font-size: 12px; }
+
+/* ─── DROP ZONE ──────────────────────────────────────────────────────────── */
+.drop-zone {
+  border: 2px dashed var(--border2); border-radius: var(--r2);
+  padding: 48px 32px; text-align: center; cursor: pointer;
+  transition: all .2s; background: var(--surface);
+}
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--blue); background: rgba(79,142,247,.04);
+}
+.drop-zone .dz-icon { font-size: 36px; opacity: .4; margin-bottom: 12px; }
+.drop-zone .dz-title { font-size: 14px; font-weight: 500; color: var(--text); }
+.drop-zone .dz-sub { font-size: 12px; color: var(--text3); margin-top: 6px; }
+
+/* ─── CHECKBOX ───────────────────────────────────────────────────────────── */
+.chk { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.chk input[type=checkbox] { accent-color: var(--blue); width: 14px; height: 14px; cursor: pointer; }
+
+/* ─── VIDEO PANEL (Step 3) ───────────────────────────────────────────────── */
+.video-panel {
+  border: 1px solid var(--border); border-radius: var(--r2);
+  overflow: hidden; margin-bottom: 12px;
+  background: var(--surface);
+}
+.video-panel-header {
+  padding: 12px 16px; display: flex; align-items: center; gap: 12px;
+  background: var(--surface2); cursor: pointer; user-select: none;
+}
+.video-panel-header:hover { background: var(--surface3); }
+.video-panel-body { padding: 12px 16px; border-top: 1px solid var(--border); }
+.video-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.video-row:last-child { border-bottom: none; }
+.scan-spinner {
+  display: inline-block; width: 14px; height: 14px;
+  border: 2px solid var(--border2); border-top-color: var(--blue);
+  border-radius: 50%; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── IMAGE GRID ─────────────────────────────────────────────────────────── */
+.img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.img-card {
+  border-radius: var(--r); overflow: hidden; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface2);
+  transition: all .15s; position: relative;
+}
+.img-card:hover { border-color: var(--blue); transform: translateY(-1px); }
+.img-card img { width: 100%; height: 110px; object-fit: cover; display: block; }
+.img-card .img-name {
+  padding: 5px 8px; font-size: 10px; color: var(--text3);
+  font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ─── TABS ───────────────────────────────────────────────────────────────── */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tab {
+  padding: 8px 16px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+  color: var(--text3); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: all .15s; font-family: var(--font-mono); white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+.tab .tab-count {
+  display: inline-block; background: var(--surface3); border-radius: 10px;
+  padding: 1px 7px; font-size: 10px; margin-left: 6px; color: var(--text3);
+}
+.tab.active .tab-count { background: var(--blue-dim); color: var(--blue); }
+
+/* ─── LIGHTBOX ───────────────────────────────────────────────────────────── */
+#lightbox {
+  position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 999;
+  display: none; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px);
+}
+#lightbox.open { display: flex; }
+#lightbox img { max-width: 90vw; max-height: 85vh; border-radius: var(--r2); object-fit: contain; }
+#lightbox .lb-close {
+  position: absolute; top: 20px; right: 20px; font-size: 22px; cursor: pointer;
+  color: var(--text2); padding: 8px; border-radius: 50%; background: var(--surface);
+  line-height: 1; transition: all .15s;
+}
+#lightbox .lb-close:hover { background: var(--red-dim); color: var(--red); }
+#lightbox .lb-info {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 8px 16px; font-family: var(--font-mono); font-size: 11px; color: var(--text2);
+  display: flex; gap: 16px;
+}
+#lightbox .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); }
+#lightbox .lb-prev { left: 20px; }
+#lightbox .lb-next { right: 20px; }
+#lightbox .lb-nav button {
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  width: 44px; height: 44px; border-radius: 50%; cursor: pointer; font-size: 18px;
+  transition: all .15s; display: flex; align-items: center; justify-content: center;
+}
+#lightbox .lb-nav button:hover { background: var(--surface3); border-color: var(--blue); }
+
+/* ─── TOASTS ─────────────────────────────────────────────────────────────── */
+#toast-container {
+  position: fixed; bottom: 20px; right: 20px; z-index: 200;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.toast {
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: var(--r2); padding: 12px 16px; min-width: 280px;
+  display: flex; align-items: flex-start; gap: 10px;
+  animation: slideIn .25s ease; box-shadow: 0 8px 32px rgba(0,0,0,.4);
+}
+.toast.fade-out { animation: fadeOut .3s ease forwards; }
+.toast-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+.toast-body { flex: 1; }
+.toast-title { font-size: 13px; font-weight: 600; }
+.toast-msg { font-size: 12px; color: var(--text3); margin-top: 2px; }
+.toast.success { border-left: 3px solid var(--green); }
+.toast.error   { border-left: 3px solid var(--red); }
+.toast.info    { border-left: 3px solid var(--blue); }
+.toast.warn    { border-left: 3px solid var(--amber); }
+
+/* ─── ACCORDION ──────────────────────────────────────────────────────────── */
+.accordion { border: 1px solid var(--border); border-radius: var(--r2); overflow: hidden; margin-bottom: 10px; }
+.accordion-header {
+  padding: 12px 16px; background: var(--surface2); display: flex; align-items: center; gap: 10px;
+  cursor: pointer; user-select: none;
+}
+.accordion-header:hover { background: var(--surface3); }
+.accordion-body { padding: 14px 16px; border-top: 1px solid var(--border); background: var(--surface); }
+.acc-arrow { color: var(--text3); font-size: 10px; transition: transform .2s; margin-left: auto; }
+.acc-open .acc-arrow { transform: rotate(90deg); }
+
+/* ─── CHART CONTAINER ────────────────────────────────────────────────────── */
+.chart-box {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r2); padding: 16px 20px; position: relative;
+}
+.chart-title { font-family: var(--font-mono); font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 14px; }
+
+/* ─── SECTION HEADER ─────────────────────────────────────────────────────── */
+.section-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.section-header h2 { font-size: 15px; font-weight: 600; }
+.section-divider { flex: 1; height: 1px; background: var(--border); }
+
+/* ─── EMPTY STATE ────────────────────────────────────────────────────────── */
+.empty-state {
+  text-align: center; padding: 60px 20px; color: var(--text3);
+  font-size: 13px;
+}
+.empty-state .em-icon { font-size: 36px; margin-bottom: 12px; opacity: .3; }
+.empty-state .em-title { font-size: 14px; color: var(--text2); font-weight: 500; }
+.empty-state .em-sub { font-size: 12px; margin-top: 6px; }
+
+/* ─── ANIMATIONS ─────────────────────────────────────────────────────────── */
+@keyframes fadeInUp { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:translateY(0);} }
+@keyframes fadeIn   { from { opacity:0;} to { opacity:1;} }
+@keyframes slideIn  { from { opacity:0; transform:translateX(20px);} to { opacity:1; transform:translateX(0);} }
+@keyframes fadeOut  { to   { opacity:0; transform:translateX(20px);} }
+.anim-fade { animation: fadeIn .25s ease; }
+.anim-up   { animation: fadeInUp .3s ease both; }
+</style>
+</head>
+<body>
+
+<!-- TOPNAV -->
+<nav id="topnav">
+  <div class="nav-logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
+      <line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/>
+    </svg>
+    CARDATASET
+  </div>
+  <div class="nav-links">
+    <div class="nav-link" onclick="navigate('dashboard')" id="nl-dashboard">Dashboard</div>
+    <div class="nav-link" onclick="navigate('new-job')"   id="nl-new-job">+ New Job</div>
+    <div class="nav-link" onclick="navigate('jobs')"      id="nl-jobs">Jobs</div>
+    <div class="nav-link" onclick="navigate('frames')"    id="nl-frames">Frames</div>
+    <div class="nav-link" onclick="navigate('stats')"     id="nl-stats">Stats</div>
+  </div>
+  <div class="nav-right" id="active-pill-wrap" style="display:none">
+    <div class="active-job-pill" id="active-pill" onclick="navigate('job-detail', {jobId: state.activeJobId})">
+      <div class="pill-dot"></div>
+      <div class="pill-text" id="pill-text">JOB-000</div>
+      <div class="pill-pct"  id="pill-pct">0%</div>
+    </div>
+  </div>
+</nav>
+
+<!-- MAIN APP -->
+<main id="app"></main>
+
+<!-- LIGHTBOX -->
+<div id="lightbox">
+  <div class="lb-close" onclick="closeLightbox()">✕</div>
+  <div class="lb-nav lb-prev"><button onclick="lbNav(-1)">‹</button></div>
+  <img id="lb-img" src="" alt="">
+  <div class="lb-nav lb-next"><button onclick="lbNav(1)">›</button></div>
+  <div class="lb-info">
+    <span id="lb-fname">—</span>
+    <span id="lb-pos">—</span>
+  </div>
+</div>
+
+<!-- TOASTS -->
+<div id="toast-container"></div>
+
+<script>
+'use strict';
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════════════════════════════════════ */
+const state = {
+  view: 'dashboard',
+  jobId: null,           // for job-detail view
+  jobs: [],
+  activeJobId: null,
+  logIndex: 0,
+  pollTimer: null,
+  dashPollTimer: null,
+
+  // New Job wizard
+  step: 1,
+  entries: [],           // parsed from Excel
+  selectedEntries: [],   // subset chosen by user
+  scanResults: {},       // entryKey → {videos, scanning, done}
+  videoSelections: {},   // entryKey → Set of video IDs (null = all)
+
+  // Frames view
+  framesFolder: 'final',
+  framesMake: '',
+  framesModel: '',
+  framesData: [],
+  framesTotal: 0,
+  framesPage: 1,
+  framesTree: {},
+
+  // Lightbox
+  lbImages: [],
+  lbIndex: 0,
+
+  // Stats
+  stats: null,
+  statsSelectedModel: null,
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   API
+   ═══════════════════════════════════════════════════════════════════════════ */
+const api = {
+  async upload(file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const r = await fetch('/api/excel/upload', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error((await r.json()).detail);
+    return r.json();
+  },
+  async scan(entry) {
+    const r = await fetch('/api/scan', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(entry)
+    });
+    if (!r.ok) throw new Error((await r.json()).detail || 'Scan failed');
+    return r.json();
+  },
+  async createJob(entries) {
+    const r = await fetch('/api/jobs', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ entries })
+    });
+    if (!r.ok) throw new Error('Failed to create job');
+    return r.json();
+  },
+  async getJobs()       { return (await fetch('/api/jobs')).json(); },
+  async getJob(id)      { return (await fetch(`/api/jobs/${id}`)).json(); },
+  async getLogs(id, from) { return (await fetch(`/api/jobs/${id}/logs?from_index=${from}`)).json(); },
+  async cancelJob(id)   { return fetch(`/api/jobs/${id}`, { method: 'DELETE' }); },
+  async getFrames(make, model, folder, page) {
+    return (await fetch(`/api/frames/${encodeURIComponent(make)}/${encodeURIComponent(model)}?folder=${folder}&page=${page}&per_page=48`)).json();
+  },
+  async getStats()      { return (await fetch('/api/stats')).json(); },
+  async getTree()       { return (await fetch('/api/dataset/tree')).json(); },
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ROUTER
+   ═══════════════════════════════════════════════════════════════════════════ */
+function navigate(view, params = {}) {
+  stopPoll();
+  state.view = view;
+  Object.assign(state, params);
+  updateNav();
+  renderView();
+  window.scrollTo(0, 0);
+}
+
+function updateNav() {
+  ['dashboard','new-job','jobs','frames','stats'].forEach(v => {
+    document.getElementById('nl-' + v)?.classList.toggle('active', state.view === v || (state.view === 'job-detail' && v === 'jobs'));
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RENDER DISPATCHER
+   ═══════════════════════════════════════════════════════════════════════════ */
+function renderView() {
+  const app = document.getElementById('app');
+  switch(state.view) {
+    case 'dashboard':  app.innerHTML = renderDashboard(); initDashboard(); break;
+    case 'new-job':    app.innerHTML = renderNewJob(); initNewJob(); break;
+    case 'jobs':       app.innerHTML = renderJobs(); initJobs(); break;
+    case 'job-detail': app.innerHTML = renderJobDetail(); initJobDetail(); break;
+    case 'frames':     app.innerHTML = renderFrames(); initFrames(); break;
+    case 'stats':      app.innerHTML = renderStats(); initStats(); break;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DASHBOARD
+   ═══════════════════════════════════════════════════════════════════════════ */
+function renderDashboard() {
+  return `
+  <div class="anim-up">
+    <div class="section-header" style="margin-bottom:20px">
+      <h1>Dashboard</h1>
+      <div class="section-divider"></div>
+      <button class="btn btn-primary btn-sm" onclick="navigate('new-job')">+ New Job</button>
+    </div>
+
+    <div class="grid-4" style="margin-bottom:20px" id="stat-cards">
+      ${statCard('blue',  'Active Jobs',           '—', 'RUNNING_NOW', '💼')}
+      ${statCard('amber', 'Queued Entries',         '—', 'TOTAL_TODAY',  '📋')}
+      ${statCard('green', 'Frames Extracted',       '—', 'ALL_TIME',     '🖼')}
+      ${statCard('dim',   'Duplicates Removed',     '—', '',             '🗑')}
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 400px;gap:16px">
+      <div>
+        <div class="section-header">
+          <h3>Active & Recent Jobs</h3>
+          <div class="section-divider"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>Job ID</th><th>Entries</th><th>Videos</th><th>Stage</th><th>Progress</th><th>Status</th>
+            </tr></thead>
+            <tbody id="dash-jobs-tbody">
+              <tr><td colspan="6"><div class="empty-state" style="padding:30px">
+                <div class="em-icon">⚙</div>
+                <div class="em-title">No jobs yet</div>
+                <div class="em-sub mt-8"><button class="btn btn-primary btn-sm" onclick="navigate('new-job')">Start your first job</button></div>
+              </div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-header">
+          <h3>Live Log</h3>
+          <div class="section-divider"></div>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-ghost btn-sm" id="log-follow-btn" onclick="toggleFollow()">⏬ Follow</button>
+            <button class="btn btn-ghost btn-sm" onclick="clearLog()">✕ Clear</button>
+          </div>
+        </div>
+        <div class="terminal" id="dash-log" style="height:400px">
+          <div class="term-empty">Select a running job to see live output</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function statCard(color, label, value, sub, icon) {
+  return `<div class="stat-card ${color}">
+    <div class="stat-icon">${icon}</div>
+    <div class="stat-label">${label}</div>
+    <div class="stat-value">${value}</div>
+    <div class="stat-delta">${sub}</div>
+  </div>`;
+}
+
+let dashFollow = true;
+function toggleFollow() {
+  dashFollow = !dashFollow;
+  document.getElementById('log-follow-btn').textContent = dashFollow ? '⏬ Follow' : '⏸ Paused';
+}
+function clearLog() {
+  const el = document.getElementById('dash-log');
+  if (el) el.innerHTML = '<div class="term-empty">Log cleared</div>';
+  state.logIndex = 0;
+}
+
+async function initDashboard() {
+  await refreshDashboard();
+  state.dashPollTimer = setInterval(refreshDashboard, 3000);
+}
+
+async function refreshDashboard() {
+  try {
+    const data = await api.getJobs();
+    state.jobs = data.jobs || [];
+    renderDashJobs();
+    updateStatCards();
+
+    const running = state.jobs.find(j => j.status === 'running');
+    if (running && (!state.activeJobId || state.activeJobId !== running.id)) {
+      state.activeJobId = running.id;
+      state.logIndex = 0;
+      showActivePill(running);
+    }
+    if (state.activeJobId) await pollLogs();
+  } catch(e) { /* server not ready */ }
+}
+
+function renderDashJobs() {
+  const tbody = document.getElementById('dash-jobs-tbody');
+  if (!tbody) return;
+  if (!state.jobs.length) return;
+  tbody.innerHTML = state.jobs.slice(0, 8).map(j => {
+    const pct  = calcJobPct(j);
+    const entries = j.entries?.length || 0;
+    const vids = j.entries?.reduce((s,e)=>s+(e.total_videos||e.videos?.length||0),0)||0;
+    const stage = jobStage(j);
+    return `<tr onclick="navigate('job-detail',{jobId:'${j.id}'})">
+      <td><span class="mono" style="font-size:12px;color:var(--blue)">${j.id}</span></td>
+      <td>${entries}</td>
+      <td>${vids||'—'}</td>
+      <td style="font-size:12px;color:var(--text2)">${stage}</td>
+      <td style="min-width:120px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="progress-wrap" style="flex:1"><div class="progress-bar ${pct>=100?'green':'blue'}" style="width:${pct}%"></div></div>
+          <span class="mono" style="font-size:10px;color:var(--text3);width:30px">${pct}%</span>
+        </div>
+      </td>
+      <td>${badgeHtml(j.status)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateStatCards() {
+  const active    = state.jobs.filter(j=>j.status==='running').length;
+  const queued    = state.jobs.filter(j=>j.status==='queued').reduce((s,j)=>s+(j.entries?.length||0),0);
+  const frames    = state.jobs.reduce((s,j)=>s+(j.total_frames||0),0);
+  const finals    = state.jobs.reduce((s,j)=>s+(j.total_final||0),0);
+  const setVal = (idx, v) => {
+    const cards = document.querySelectorAll('.stat-value');
+    if (cards[idx]) cards[idx].textContent = v.toLocaleString();
+  };
+  setVal(0, active); setVal(1, queued); setVal(2, frames); setVal(3, frames - finals);
+}
+
+async function pollLogs() {
+  if (!state.activeJobId) return;
+  try {
+    const data = await api.getLogs(state.activeJobId, state.logIndex);
+    const logEl = document.getElementById('dash-log');
+    if (!logEl) return;
+    if (data.logs?.length) {
+      if (logEl.querySelector('.term-empty')) logEl.innerHTML = '';
+      data.logs.forEach(l => {
+        const d = document.createElement('div');
+        d.className = `log-entry log-${l.level}`;
+        d.textContent = `${l.ts}  ${l.text}`;
+        logEl.appendChild(d);
+      });
+      state.logIndex += data.logs.length;
+      if (dashFollow) logEl.scrollTop = logEl.scrollHeight;
+    }
+    if (data.job_status !== 'running') {
+      state.activeJobId = null;
+      document.getElementById('active-pill-wrap').style.display = 'none';
+    }
+  } catch(e) {}
+}
+
+function showActivePill(job) {
+  const wrap = document.getElementById('active-pill-wrap');
+  const text = document.getElementById('pill-text');
+  const pct  = document.getElementById('pill-pct');
+  if (!wrap) return;
+  wrap.style.display = 'flex';
+  text.textContent = job.id;
+  pct.textContent  = calcJobPct(job) + '%';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NEW JOB WIZARD
+   ═══════════════════════════════════════════════════════════════════════════ */
+function renderNewJob() {
+  const steps = ['Upload Excel', 'Review Entries', 'Select Videos', 'Launch'];
+  const stepsHtml = steps.map((s, i) => {
+    const n = i + 1;
+    const cls = n < state.step ? 'done' : n === state.step ? 'active' : '';
+    const connector = i < steps.length - 1
+      ? `<div class="wizard-connector ${n < state.step ? 'done' : ''}"></div>` : '';
+    return `<div class="wizard-step ${cls}">
+      <div class="step-num">${n < state.step ? '✓' : n}</div>
+      <div class="step-label">${s}</div>
+    </div>${connector}`;
+  }).join('');
+
+  let content = '';
+  if      (state.step === 1) content = renderStep1();
+  else if (state.step === 2) content = renderStep2();
+  else if (state.step === 3) content = renderStep3();
+  else if (state.step === 4) content = renderStep4();
+
+  return `
+  <div class="anim-up" style="max-width:900px;margin:0 auto">
+    <div class="section-header" style="margin-bottom:24px">
+      <h1>New Job</h1>
+      <div class="section-divider"></div>
+      <span style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">Step ${state.step} of 4</span>
+    </div>
+    <div class="wizard-steps">${stepsHtml}</div>
+    <div class="card" style="padding:24px">${content}</div>
+  </div>`;
+}
+
+function renderStep1() {
+  return `
+  <h2 style="margin-bottom:16px">Upload Excel File</h2>
+  <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()" 
+       ondragover="event.preventDefault();this.classList.add('dragover')"
+       ondragleave="this.classList.remove('dragover')"
+       ondrop="handleDrop(event)">
+    <div class="dz-icon">📂</div>
+    <div class="dz-title">Drop your Excel file here</div>
+    <div class="dz-sub">or click to browse &nbsp;·&nbsp; Accepts: .xlsx</div>
+  </div>
+  <input type="file" id="file-input" accept=".xlsx" style="display:none" onchange="handleFileSelect(event)">
+  <div id="upload-msg" style="margin-top:12px;font-size:12px;color:var(--text3)"></div>
+  <div style="margin-top:20px;display:flex;justify-content:flex-end">
+    <button class="btn btn-ghost" onclick="navigate('dashboard')" style="margin-right:8px">Cancel</button>
+    <button class="btn btn-primary" id="step1-next" disabled onclick="state.step=2;renderView()">
+      Next: Review Entries →
+    </button>
+  </div>`;
+}
+
+function renderStep2() {
+  const all  = state.entries;
+  const sel  = state.selectedEntries;
+
+  const rows = all.map((e, i) => {
+    const key    = entryKey(e);
+    const valid  = !!e.youtube_url;
+    const checked = sel.some(s => entryKey(s) === key);
+    return `<tr>
+      <td><label class="chk"><input type="checkbox" ${checked?'checked':''} onchange="toggleEntry(${i},this.checked)"></label></td>
+      <td class="mono" style="font-size:12px">${i+1}</td>
+      <td>${e.make}</td>
+      <td>${e.model}</td>
+      <td class="mono" style="font-size:11px;color:var(--text3);max-width:220px;overflow:hidden;text-overflow:ellipsis">${e.youtube_url||'—'}</td>
+      <td>${valid
+        ? '<span class="badge badge-done"><span class="dot"></span>Valid</span>'
+        : '<span class="badge badge-failed"><span class="dot"></span>No URL</span>'
+      }</td>
+    </tr>`;
+  }).join('');
+
+  return `
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+    <h2>Review Entries</h2>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span style="font-size:12px;color:var(--text2)">Selected: <b>${sel.length}</b> / ${all.length}</span>
+      <button class="btn btn-ghost btn-sm" onclick="selectAll(true)">All</button>
+      <button class="btn btn-ghost btn-sm" onclick="selectAll(false)">None</button>
+      <button class="btn btn-ghost btn-sm" onclick="selectValid()">Valid Only</button>
+    </div>
+  </div>
+  <div class="table-wrap" style="max-height:360px;overflow-y:auto">
+    <table>
+      <thead><tr><th>☑</th><th>#</th><th>Make</th><th>Model</th><th>YouTube URL</th><th>Status</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text3)">No entries loaded</td></tr>'}</tbody>
+    </table>
+  </div>
+  <div style="margin-top:20px;display:flex;justify-content:space-between">
+    <button class="btn btn-ghost" onclick="state.step=1;renderView()">← Back</button>
+    <button class="btn btn-primary" ${sel.length===0?'disabled':''} onclick="goToStep3()">
+      Next: Select Videos →
+    </button>
+  </div>`;
+}
+
+function renderStep3() {
+  const entries = state.selectedEntries;
+  const total   = entries.reduce((s, e) => {
+    const k   = entryKey(e);
+    const sr  = state.scanResults[k];
+    const sel = state.videoSelections[k];
+    const available = sr?.videos?.length || 0;
+    return s + (sel === null ? available : (sel ? sel.size : 0));
+  }, 0);
+
+  const panels = entries.map(e => {
+    const k    = entryKey(e);
+    const sr   = state.scanResults[k] || {};
+    const sel  = state.videoSelections[k]; // Set or null
+    const vids = sr.videos || [];
+    const isDone = sr.done;
+    const isScanning = sr.scanning;
+
+    let count = 0;
+    if (sel === null) count = vids.length;
+    else if (sel)     count = sel.size;
+
+    const vidRows = vids.slice(0, 8).map(v => {
+      const isChecked = sel === null || sel.has(v.id);
+      return `<div class="video-row">
+        <label class="chk" style="flex:1">
+          <input type="checkbox" ${isChecked?'checked':''} onchange="toggleVideo('${k}','${v.id}',this.checked)">
+          <span style="font-size:12px;color:var(--text2)">${v.title}</span>
+        </label>
+      </div>`;
+    }).join('');
+
+    const showMore = vids.length > 8
+      ? `<div style="font-size:11px;color:var(--text3);padding-top:8px;text-align:center">+${vids.length-8} more videos</div>` : '';
+
+    return `<div class="video-panel" id="vp-${k}">
+      <div class="video-panel-header" onclick="togglePanel('${k}')">
+        <div style="font-weight:600;font-size:13px">${e.make} ${e.model}</div>
+        <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono)">${e.youtube_url?.split('@')[1]||'—'}</div>
+        ${isScanning ? `<div class="scan-spinner" style="margin-left:auto"></div>` : ''}
+        ${isDone     ? `<div style="margin-left:auto;font-size:12px;color:var(--green)">${vids.length} matched</div>` : ''}
+        <div style="font-size:12px;color:var(--blue);margin-left:8px">Processing: ${count}</div>
+        <div class="acc-arrow" style="margin-left:8px">▶</div>
+      </div>
+      <div class="video-panel-body" id="vpb-${k}" style="display:none">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+          <span style="font-size:12px;color:var(--text2)">Process:</span>
+          <button class="btn btn-ghost btn-sm" onclick="setVideoCount('${k}','all')">All ${vids.length}</button>
+          <button class="btn btn-ghost btn-sm" onclick="setVideoCount('${k}','first3')">First 3</button>
+          <button class="btn btn-ghost btn-sm" onclick="setVideoCount('${k}','first5')">First 5</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)">
+            Custom: <input type="number" min="1" max="${vids.length}" value="${count||vids.length}" 
+              class="input input-sm" style="width:70px" oninput="setVideoCountN('${k}',this.value,${vids.length})">
+          </label>
+        </div>
+        ${isDone && vids.length === 0 ? '<div style="font-size:12px;color:var(--amber);padding:8px 0">⚠ No videos matched this model</div>' : ''}
+        ${vidRows}${showMore}
+      </div>
+    </div>`;
+  }).join('');
+
+  return `
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+    <h2>Select Videos to Process</h2>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--text3)">Total selected: <b style="color:var(--blue)">${total}</b> videos</span>
+      <button class="btn btn-ghost btn-sm" onclick="globalSetAll()">All for Everyone</button>
+    </div>
+  </div>
+  <div id="scan-progress" style="margin-bottom:16px;font-size:12px;color:var(--text3)"></div>
+  <div id="video-panels" style="max-height:420px;overflow-y:auto;padding-right:4px">${panels}</div>
+  <div style="margin-top:20px;display:flex;justify-content:space-between">
+    <button class="btn btn-ghost" onclick="state.step=2;renderView()">← Back</button>
+    <button class="btn btn-primary" onclick="state.step=4;renderView()">Next: Review & Launch →</button>
+  </div>`;
+}
+
+function renderStep4() {
+  const entries = state.selectedEntries;
+  let totalVids = 0;
+  const rows = entries.map(e => {
+    const k    = entryKey(e);
+    const sr   = state.scanResults[k] || {};
+    const sel  = state.videoSelections[k];
+    const vids = sr.videos || [];
+    const count = sel === null ? vids.length : (sel ? sel.size : 0);
+    totalVids += count;
+    const warn = count === 0 ? ' <span style="color:var(--amber)">⚠ no matches</span>' : '';
+    return `<tr>
+      <td>${e.make}</td><td>${e.model}</td>
+      <td class="mono">${count} videos${warn}</td>
+      <td style="font-size:11px;color:var(--text3)">${e.youtube_url||'—'}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+  <h2 style="margin-bottom:20px">Review & Launch</h2>
+  <div class="card" style="background:var(--surface2);margin-bottom:16px;padding:16px">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px">
+      <div><span style="color:var(--text3)">Entries:&nbsp;</span><b>${entries.length}</b></div>
+      <div><span style="color:var(--text3)">Total Videos:&nbsp;</span><b style="color:var(--blue)">${totalVids}</b></div>
+      <div><span style="color:var(--text3)">Frames/sec:&nbsp;</span><b>3 (default)</b></div>
+      <div><span style="color:var(--text3)">Parallel Jobs:&nbsp;</span><b>Multiple</b></div>
+    </div>
+  </div>
+  <div class="table-wrap" style="margin-bottom:20px">
+    <table>
+      <thead><tr><th>Make</th><th>Model</th><th>Videos</th><th>Channel</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+  <div style="background:rgba(79,142,247,.06);border:1px solid var(--blue-dim);border-radius:var(--r);padding:12px 16px;font-size:12px;color:var(--text2);margin-bottom:20px">
+    ℹ  Pipeline will: scan channels → match videos → extract frames → AI filter → deduplicate
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <button class="btn btn-ghost" onclick="state.step=3;renderView()">← Back</button>
+    <button class="btn btn-success" onclick="launchJob()" ${totalVids===0?'disabled':''}>
+      🚀 Launch Job (${totalVids} videos)
+    </button>
+  </div>`;
+}
+
+function initNewJob() {
+  // Re-attach file input handler if on step 1
+  if (state.step === 3) {
+    // Start scanning if not done
+    scanAllEntries();
+  }
+}
+
+async function handleFileSelect(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  await uploadExcel(file);
+}
+
+function handleDrop(event) {
+  event.preventDefault();
+  document.getElementById('drop-zone')?.classList.remove('dragover');
+  const file = event.dataTransfer.files[0];
+  if (file) uploadExcel(file);
+}
+
+async function uploadExcel(file) {
+  const msg = document.getElementById('upload-msg');
+  if (msg) msg.textContent = '⏳ Parsing file…';
+  try {
+    const data = await api.upload(file);
+    state.entries = data.entries;
+    state.selectedEntries = data.entries.filter(e => !!e.youtube_url);
+    if (msg) msg.innerHTML = `<span style="color:var(--green)">✓ Loaded ${data.count} entries</span>`;
+    const btn = document.getElementById('step1-next');
+    if (btn) btn.disabled = false;
+    toast('success', 'Excel Loaded', `${data.count} entries parsed`);
+  } catch(e) {
+    if (msg) msg.innerHTML = `<span style="color:var(--red)">✗ ${e.message}</span>`;
+    toast('error', 'Upload Failed', e.message);
+  }
+}
+
+function toggleEntry(idx, checked) {
+  const e = state.entries[idx];
+  if (!e) return;
+  const k = entryKey(e);
+  if (checked) {
+    if (!state.selectedEntries.find(s => entryKey(s) === k)) state.selectedEntries.push(e);
+  } else {
+    state.selectedEntries = state.selectedEntries.filter(s => entryKey(s) !== k);
+  }
+  // Update count
+  const countEl = document.querySelector('#step2-count');
+  // just re-render the button state
+  const btn = document.querySelector('[onclick*="goToStep3"]');
+  if (btn) btn.disabled = state.selectedEntries.length === 0;
+}
+
+function selectAll(val) {
+  state.selectedEntries = val ? [...state.entries] : [];
+  renderView();
+}
+function selectValid() {
+  state.selectedEntries = state.entries.filter(e => !!e.youtube_url);
+  renderView();
+}
+
+function goToStep3() {
+  state.step = 3;
+  // Init scan results for new entries
+  state.selectedEntries.forEach(e => {
+    const k = entryKey(e);
+    if (!state.scanResults[k]) {
+      state.scanResults[k] = { scanning: false, done: false, videos: [] };
+      state.videoSelections[k] = null; // null = all
+    }
+  });
+  renderView();
+}
+
+async function scanAllEntries() {
+  const toScan = state.selectedEntries.filter(e => {
+    const k = entryKey(e);
+    return !state.scanResults[k]?.done && !state.scanResults[k]?.scanning;
+  });
+  if (!toScan.length) return;
+
+  let completed = 0;
+  const prog = document.getElementById('scan-progress');
+  if (prog) prog.textContent = `Scanning 0/${toScan.length} channels…`;
+
+  await Promise.all(toScan.map(async (e) => {
+    const k = entryKey(e);
+    state.scanResults[k] = { scanning: true, done: false, videos: [] };
+    updateVideoPanelHeader(k);
+    try {
+      const data = await api.scan(e);
+      state.scanResults[k] = { scanning: false, done: true, videos: data.videos || [] };
+      if (state.videoSelections[k] === null) {
+        // keep null = all (default)
+      }
+    } catch(err) {
+      state.scanResults[k] = { scanning: false, done: true, videos: [], error: err.message };
+    }
+    completed++;
+    if (prog) prog.textContent = `Scanned ${completed}/${toScan.length} channels`;
+    updateVideoPanel(k);
+  }));
+  if (prog) prog.textContent = `✓ All ${toScan.length} channels scanned`;
+}
+
+function updateVideoPanelHeader(k) {
+  const panel = document.getElementById(`vp-${k}`);
+  if (!panel) return;
+  const headerSpinner = panel.querySelector('.scan-spinner');
+  if (!headerSpinner) {
+    const header = panel.querySelector('.video-panel-header');
+    if (header) {
+      const spinner = document.createElement('div');
+      spinner.className = 'scan-spinner';
+      spinner.style.marginLeft = 'auto';
+      header.appendChild(spinner);
+    }
+  }
+}
+
+function updateVideoPanel(k) {
+  if (state.view === 'new-job' && state.step === 3) renderView();
+}
+
+function togglePanel(k) {
+  const body = document.getElementById(`vpb-${k}`);
+  const panel = document.getElementById(`vp-${k}`);
+  if (!body) return;
+  const isOpen = body.style.display !== 'none';
+  body.style.display = isOpen ? 'none' : 'block';
+  const arrow = panel?.querySelector('.acc-arrow');
+  if (arrow) arrow.style.transform = isOpen ? '' : 'rotate(90deg)';
+}
+
+function toggleVideo(k, videoId, checked) {
+  if (!state.videoSelections[k] || state.videoSelections[k] === null) {
+    const vids = state.scanResults[k]?.videos || [];
+    state.videoSelections[k] = new Set(vids.map(v => v.id));
+  }
+  if (checked) state.videoSelections[k].add(videoId);
+  else         state.videoSelections[k].delete(videoId);
+  updateTotalCount();
+}
+
+function setVideoCount(k, preset) {
+  const vids = state.scanResults[k]?.videos || [];
+  if (preset === 'all') {
+    state.videoSelections[k] = null;
+  } else if (preset === 'first3') {
+    state.videoSelections[k] = new Set(vids.slice(0, 3).map(v => v.id));
+  } else if (preset === 'first5') {
+    state.videoSelections[k] = new Set(vids.slice(0, 5).map(v => v.id));
+  }
+  renderView();
+}
+
+function setVideoCountN(k, n, max) {
+  const vids = state.scanResults[k]?.videos || [];
+  const count = Math.min(Math.max(1, parseInt(n)||1), max);
+  state.videoSelections[k] = new Set(vids.slice(0, count).map(v => v.id));
+  updateTotalCount();
+}
+
+function globalSetAll() {
+  state.selectedEntries.forEach(e => { state.videoSelections[entryKey(e)] = null; });
+  renderView();
+}
+
+function updateTotalCount() {
+  const entries = state.selectedEntries;
+  let total = 0;
+  entries.forEach(e => {
+    const k   = entryKey(e);
+    const sr  = state.scanResults[k];
+    const sel = state.videoSelections[k];
+    const avail = sr?.videos?.length || 0;
+    total += sel === null ? avail : (sel ? sel.size : 0);
+  });
+  const el = document.querySelector('#video-panels')?.closest('.card')?.querySelector('b[style*="color:var(--blue)"]');
+  if (el) el.textContent = total;
+}
+
+async function launchJob() {
+  const entries = state.selectedEntries.map(e => {
+    const k   = entryKey(e);
+    const sel = state.videoSelections[k];
+    const vids = state.scanResults[k]?.videos || [];
+    return {
+      make:        e.make,
+      model:       e.model,
+      youtube_url: e.youtube_url,
+      video_ids:   sel === null ? null : (sel ? [...sel] : []),
+    };
+  }).filter(e => e.video_ids === null || e.video_ids?.length > 0);
+
+  if (!entries.length) { toast('warn', 'No videos selected', 'Select at least 1 video to process'); return; }
+
+  try {
+    const data = await api.createJob(entries);
+    state.activeJobId = data.job_id;
+    state.logIndex = 0;
+    showActivePill({ id: data.job_id });
+    toast('success', 'Job Launched!', `${data.job_id} started with ${entries.length} entries`);
+    navigate('job-detail', { jobId: data.job_id });
+  } catch(e) {
+    toast('error', 'Launch Failed', e.message);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   JOBS LIST
+   ═══════════════════════════════════════════════════════════════════════════ */
+function renderJobs() {
+  return `
+  <div class="anim-up">
+    <div class="section-header" style="margin-bottom:20px">
+      <h1>Jobs</h1>
+      <div class="section-divider"></div>
+      <button class="btn btn-primary btn-sm" onclick="navigate('new-job')">+ New Job</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Job ID</th><th>Created</th><th>Entries</th><th>Videos</th>
+          <th>Frames</th><th>Status</th><th>Progress</th><th></th>
+        </tr></thead>
+        <tbody id="jobs-tbody">
+          <tr><td colspan="8"><div class="empty-state" style="padding:30px">
+            <div class="em-icon">🗂</div>
+            <div class="em-title">No jobs yet</div>
+          </div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+async function initJobs() {
+  try {
+    const data = await api.getJobs();
+    state.jobs = data.jobs || [];
+    renderJobsTable();
+  } catch(e) {}
+}
+
+function renderJobsTable() {
+  const tbody = document.getElementById('jobs-tbody');
+  if (!tbody) return;
+  if (!state.jobs.length) return;
+  tbody.innerHTML = state.jobs.map(j => {
+    const pct    = calcJobPct(j);
+    const entries = j.entries?.length || 0;
+    const vids   = j.entries?.reduce((s,e)=>s+(e.total_videos||e.videos?.length||0),0)||0;
+    const dt     = j.created_at ? new Date(j.created_at).toLocaleString('en-US', {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
+    return `<tr onclick="navigate('job-detail',{jobId:'${j.id}'})">
+      <td><span class="mono" style="color:var(--blue);font-size:12px">${j.id}</span></td>
+      <td style="font-size:12px;color:var(--text2)">${dt}</td>
+      <td>${entries}</td>
+      <td>${vids||'—'}</td>
+      <td class="mono">${(j.total_frames||0).toLocaleString()}</td>
+      <td>${badgeHtml(j.status)}</td>
+      <td style="min-width:100px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="progress-wrap" style="flex:1"><div class="progress-bar blue" style="width:${pct}%"></div></div>
+          <span class="mono" style="font-size:10px;color:var(--text3)">${pct}%</span>
+        </div>
+      </td>
+      <td onclick="event.stopPropagation()">
+        ${j.status==='running'||j.status==='queued'
+          ? `<button class="btn btn-danger btn-sm" onclick="event.stopPropagation();cancelJobUI('${j.id}')">✕ Cancel</button>`
+          : `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();navigate('frames',{framesMake:''})">View Frames</button>`}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function cancelJobUI(jobId) {
+  await api.cancelJob(jobId);
+  toast('info', 'Job Cancelled', jobId);
+  initJobs();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   JOB DETAIL
+   ═══════════════════════════════════════════════════════════════════════════ */
+function renderJobDetail() {
+  const job = state.jobs.find(j => j.id === state.jobId) || {};
+  const pct  = calcJobPct(job);
+  const stage = jobStage(job);
+
+  const accordions = (job.entries || []).map((e, i) => {
+    const vidRows = (e.videos || []).map(v => `
+      <tr>
+        <td style="font-size:12px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.title||v.id}</td>
+        <td class="mono">${v.frames||'—'}</td>
+        <td class="mono" style="color:var(--green)">${v.final||'—'}</td>
+        <td class="mono" style="color:var(--red)">${v.ignored||'—'}</td>
+        <td>${badgeHtml(v.status||'done')}</td>
+      </tr>`).join('');
+
+    const currentVid = e.current_video
+      ? `<div style="font-size:11px;color:var(--blue);font-family:var(--font-mono);margin-bottom:8px">▶ ${e.current_video}</div>` : '';
+
+    return `<div class="accordion ${e.status==='running'?'acc-open':''}">
+      <div class="accordion-header" onclick="toggleAcc(this)">
+        <div>${badgeHtml(e.status||'queued')}</div>
+        <div style="font-weight:600">${e.make} ${e.model}</div>
+        <div style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">${e.total_videos||'?'} videos</div>
+        ${e.error ? `<div style="font-size:11px;color:var(--red)">⚠ ${e.error}</div>` : ''}
+        <div class="acc-arrow" style="margin-left:auto">▶</div>
+      </div>
+      <div class="accordion-body" ${e.status==='running'?'':'style="display:none"'}>
+        ${currentVid}
+        ${vidRows ? `<div class="table-wrap"><table>
+          <thead><tr><th>Video Title</th><th>Frames</th><th>Final</th><th>Ignored</th><th>Status</th></tr></thead>
+          <tbody>${vidRows}</tbody>
+        </table></div>` : '<div style="font-size:12px;color:var(--text3)">No videos processed yet</div>'}
+      </div>
+    </div>`;
+  }).join('');
+
+  const stages = ['Scan', 'Match', 'Extract', 'Dedup'];
+  const stageIdx = ['queued','running','done'].indexOf(job.status);
+  const stagesHtml = stages.map((s, i) => {
+    const cls = i < stageIdx ? 'done' : i === (job.status==='running'?1:0) ? 'active' : '';
+    const arrow = i < stages.length-1 ? `<div class="stage-arrow ${i<stageIdx?'done':''}"></div>` : '';
+    return `<div class="stage-item ${cls}"><div class="s-dot"></div><div class="s-label">${s}</div></div>${arrow}`;
+  }).join('');
+
+  return `
+  <div class="anim-up">
+    <div class="section-header" style="margin-bottom:20px">
+      <div style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="navigate('jobs')">
+        <span style="color:var(--text3)">← Jobs</span>
+      </div>
+      <div style="font-family:var(--font-mono);font-size:14px;color:var(--blue)">${state.jobId}</div>
+      ${badgeHtml(job.status||'queued')}
+      <div class="section-divider"></div>
+      ${job.status==='running'||job.status==='queued'
+        ? `<button class="btn btn-danger btn-sm" onclick="cancelJobUI('${state.jobId}')">✕ Cancel</button>`
+        : `<button class="btn btn-ghost btn-sm" onclick="navigate('frames')">View Frames</button>`}
+    </div>
+
+    <div class="card" style="margin-bottom:16px;padding:16px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+        <div class="stages">${stagesHtml}</div>
+        <span style="margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--text3)">${stage}</span>
+      </div>
+      <div class="progress-wrap" style="height:8px">
+        <div class="progress-bar ${pct>=100?'green':'blue'}" id="jd-pbar" style="width:${pct}%"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--text3);font-family:var(--font-mono)">
+        <span>${pct}% complete</span>
+        <span>${job.current_entry||''}</span>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 380px;gap:16px;align-items:start">
+      <div>
+        <div class="section-header" style="margin-bottom:12px"><h3>Entries</h3><div class="section-divider"></div></div>
+        <div id="jd-accordions">${accordions || '<div style="color:var(--text3);font-size:13px">No entries</div>'}</div>
+      </div>
+      <div>
+        <div class="section-header" style="margin-bottom:12px">
+          <h3>Live Log</h3>
+          <div class="section-divider"></div>
+          <button class="btn btn-ghost btn-sm" id="jd-follow-btn" onclick="toggleJdFollow()">⏬ Follow</button>
+        </div>
+        <div class="terminal" id="jd-log" style="height:480px">
+          <div class="term-empty">Waiting for output…</div>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono)">
+            Frames: <b style="color:var(--text)">${(job.total_frames||0).toLocaleString()}</b>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+let jdFollow = true;
+let jdLogIdx = 0;
+
+function toggleJdFollow() {
+  jdFollow = !jdFollow;
+  const btn = document.getElementById('jd-follow-btn');
+  if (btn) btn.textContent = jdFollow ? '⏬ Follow' : '⏸ Paused';
+}
+
+function toggleAcc(header) {
+  const body = header.nextElementSibling;
+  const isOpen = body.style.display !== 'none';
+  body.style.display = isOpen ? 'none' : 'block';
+  const arrow = header.querySelector('.acc-arrow');
+  if (arrow) arrow.style.transform = isOpen ? '' : 'rotate(90deg)';
+}
+
+async function initJobDetail() {
+  jdLogIdx = 0;
+  // Load job data first
+  try {
+    const job = await api.getJob(state.jobId);
+    state.jobs = state.jobs.filter(j=>j.id!==job.id);
+    state.jobs.unshift(job);
+    // Re-render with real data
+    document.getElementById('app').innerHTML = renderJobDetail();
+  } catch(e) {}
+
+  if (['running','queued'].includes(state.jobs.find(j=>j.id===state.jobId)?.status)) {
+    state.pollTimer = setInterval(() => pollJobDetail(), 1500);
+  }
+}
+
+async function pollJobDetail() {
+  try {
+    const [jobData, logData] = await Promise.all([
+      api.getJob(state.jobId),
+      api.getLogs(state.jobId, jdLogIdx)
+    ]);
+
+    // Update job in state
+    const idx = state.jobs.findIndex(j=>j.id===state.jobId);
+    if (idx>=0) state.jobs[idx] = jobData;
+    else state.jobs.unshift(jobData);
+
+    // Update progress bar
+    const pct = calcJobPct(jobData);
+    const pbar = document.getElementById('jd-pbar');
+    if (pbar) { pbar.style.width = pct+'%'; if (pct>=100) pbar.className='progress-bar green'; }
+
+    // Append logs
+    const logEl = document.getElementById('jd-log');
+    if (logEl && logData.logs?.length) {
+      if (logEl.querySelector('.term-empty')) logEl.innerHTML = '';
+      logData.logs.forEach(l => {
+        const d = document.createElement('div');
+        d.className = `log-entry log-${l.level}`;
+        d.textContent = `${l.ts}  ${l.text}`;
+        logEl.appendChild(d);
+      });
+      jdLogIdx += logData.logs.length;
+      if (jdFollow) logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // Update active pill
+    if (jobData.status === 'running') showActivePill(jobData);
+    else if (jobData.status === 'done' || jobData.status === 'failed') {
+      stopPoll();
+      document.getElementById('active-pill-wrap').style.display = 'none';
+      if (jobData.status === 'done') toast('success', 'Job Complete!', `${state.jobId} finished`);
+      else toast('error', 'Job Failed', jobData.error || '');
+      // Full re-render to update accordions/badges
+      document.getElementById('app').innerHTML = renderJobDetail();
+    }
+  } catch(e) {}
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   FRAMES VIEWER
+   ═══════════════════════════════════════════════════════════════════════════ */
+function renderFrames() {
+  const makes  = Object.keys(state.framesTree);
+  const models = state.framesMake ? (state.framesTree[state.framesMake] || []) : [];
+
+  const folderTabs = ['saved', 'final', 'ignored', 'duplicates_removed_final'].map(f => {
+    const label  = f === 'duplicates_removed_final' ? 'Deduped' : cap(f);
+    const active = state.framesFolder === f;
+    return `<div class="tab ${active?'active':''}" onclick="switchFolder('${f}')">${label}</div>`;
+  }).join('');
+
+  const gridHtml = state.framesData.length
+    ? state.framesData.map((fname, i) => {
+        const url = `/api/frames/${encodeURIComponent(state.framesMake)}/${encodeURIComponent(state.framesModel)}/image/${state.framesFolder}/${encodeURIComponent(fname)}`;
+        return `<div class="img-card" onclick="openLightbox(${i})">
+          <img src="${url}" alt="${fname}" loading="lazy" onerror="this.style.display='none'">
+          <div class="img-name">${fname}</div>
+        </div>`;
+      }).join('')
+    : `<div style="grid-column:1/-1"><div class="empty-state">
+        <div class="em-icon">🖼</div>
+        <div class="em-title">${state.framesMake ? 'No frames in this folder' : 'Select a model to view frames'}</div>
+      </div></div>`;
+
+  return `
+  <div class="anim-up">
+    <div class="section-header" style="margin-bottom:20px">
+      <h1>Frame Viewer</h1>
+      <div class="section-divider"></div>
+      <span style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">${state.framesTotal} frames</span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+      <select class="select" onchange="changeMake(this.value)">
+        <option value="">— Select Make —</option>
+        ${makes.map(m=>`<option value="${m}" ${state.framesMake===m?'selected':''}>${m}</option>`).join('')}
+      </select>
+      <select class="select" onchange="changeModel(this.value)">
+        <option value="">— Select Model —</option>
+        ${models.map(m=>`<option value="${m}" ${state.framesModel===m?'selected':''}>${m}</option>`).join('')}
+      </select>
+      <span style="font-size:12px;color:var(--text3);margin-left:8px">${state.framesTotal ? state.framesTotal+' total' : ''}</span>
+    </div>
+
+    <div class="tabs">${folderTabs}</div>
+    <div id="img-grid" class="img-grid">${gridHtml}</div>
+
+    ${state.framesTotal > 48 ? `
+    <div style="display:flex;justify-content:center;gap:10px;margin-top:20px">
+      <button class="btn btn-ghost btn-sm" ${state.framesPage<=1?'disabled':''} onclick="loadFramePage(${state.framesPage-1})">← Prev</button>
+      <span style="font-size:12px;color:var(--text3);align-self:center">Page ${state.framesPage} · ${state.framesData.length} of ${state.framesTotal}</span>
+      <button class="btn btn-ghost btn-sm" ${state.framesData.length<48?'disabled':''} onclick="loadFramePage(${state.framesPage+1})">Next →</button>
+    </div>` : ''}
+  </div>`;
+}
+
+async function initFrames() {
+  try {
+    const treeData = await api.getTree();
+    state.framesTree = treeData.makes || {};
+    if (state.framesMake && state.framesModel) await loadFrames();
+    else document.getElementById('app').innerHTML = renderFrames();
+  } catch(e) {}
+}
+
+async function loadFrames() {
+  if (!state.framesMake || !state.framesModel) return;
+  try {
+    const data = await api.getFrames(state.framesMake, state.framesModel, state.framesFolder, state.framesPage);
+    state.framesData  = data.frames || [];
+    state.framesTotal = data.total || 0;
+    renderView();
+    // Rebuild lightbox index
+    state.lbImages = state.framesData.map(f =>
+      `/api/frames/${encodeURIComponent(state.framesMake)}/${encodeURIComponent(state.framesModel)}/image/${state.framesFolder}/${encodeURIComponent(f)}`
+    );
+  } catch(e) {}
+}
+
+function changeMake(make) {
+  state.framesMake  = make;
+  state.framesModel = '';
+  state.framesData  = [];
+  state.framesTotal = 0;
+  state.framesPage  = 1;
+  renderView();
+}
+
+function changeModel(model) {
+  state.framesModel = model;
+  state.framesPage  = 1;
+  loadFrames();
+}
+
+function switchFolder(folder) {
+  state.framesFolder = folder;
+  state.framesPage   = 1;
+  loadFrames();
+}
+
+function loadFramePage(page) {
+  state.framesPage = page;
+  loadFrames();
+}
+
+/* ─── Lightbox ─ */
+function openLightbox(idx) {
+  state.lbIndex = idx;
+  const lb = document.getElementById('lightbox');
+  const img = document.getElementById('lb-img');
+  const fname = document.getElementById('lb-fname');
+  const pos   = document.getElementById('lb-pos');
+  lb.classList.add('open');
+  img.src = state.lbImages[idx] || '';
+  fname.textContent = state.framesData[idx] || '';
+  pos.textContent   = `${idx+1} / ${state.lbImages.length}`;
+}
+
+function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
+function lbNav(dir) { openLightbox((state.lbIndex + dir + state.lbImages.length) % state.lbImages.length); }
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('lightbox').classList.contains('open')) return;
+  if (e.key === 'Escape')     closeLightbox();
+  if (e.key === 'ArrowRight') lbNav(1);
+  if (e.key === 'ArrowLeft')  lbNav(-1);
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   STATS
+   ═══════════════════════════════════════════════════════════════════════════ */
+function renderStats() {
+  const s = state.stats;
+  const models = s?.models || [];
+  const selM = state.statsSelectedModel;
+
+  const modelRows = models.map((m, i) => {
+    const ratio  = m.final && m.saved ? Math.round((1 - m.deduped/m.final)*100) : 0;
+    const sel    = selM && selM.make===m.make && selM.model===m.model;
+    return `<tr onclick="selectStatModel(${i})" style="${sel?'background:var(--surface3)':''}">
+      <td>${m.make}</td><td>${m.model}</td>
+      <td class="mono">${m.videos_processed||0}</td>
+      <td class="mono">${(m.saved||0).toLocaleString()}</td>
+      <td class="mono" style="color:var(--green)">${(m.final||0).toLocaleString()}</td>
+      <td class="mono" style="color:var(--text3)">${(m.ignored||0).toLocaleString()}</td>
+      <td class="mono" style="color:var(--purple)">${(m.deduped||0).toLocaleString()}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="progress-wrap" style="width:60px"><div class="progress-bar green" style="width:${m.saved?Math.round(m.final/m.saved*100):0}%"></div></div>
+          <span class="mono" style="font-size:10px;color:var(--text3)">${m.saved?Math.round(m.final/m.saved*100):0}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  return `
+  <div class="anim-up">
+    <div class="section-header" style="margin-bottom:20px">
+      <h1>Dataset Stats</h1>
+      <div class="section-divider"></div>
+      <div style="display:flex;gap:8px">
+        <div style="font-size:12px;color:var(--text3)">Total frames: <b style="color:var(--text)">${(s?.total_frames||0).toLocaleString()}</b></div>
+        <div style="font-size:12px;color:var(--text3)">·  Final: <b style="color:var(--green)">${(s?.total_final||0).toLocaleString()}</b></div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:20px">
+      <div class="chart-box">
+        <div class="chart-title">Final Frames per Model</div>
+        <canvas id="chart-final" height="180"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">Saved / Final / Ignored Breakdown</div>
+        <canvas id="chart-breakdown" height="180"></canvas>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start">
+      <div>
+        <div class="section-header" style="margin-bottom:12px">
+          <h3>Per-Model</h3><div class="section-divider"></div>
+          <span style="font-size:11px;color:var(--text3)">Click a row to see per-video detail</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Make</th><th>Model</th><th>Videos</th><th>Saved</th><th>Final</th><th>Ignored</th><th>Deduped</th><th>Yield</th></tr></thead>
+            <tbody>${modelRows||'<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text3)">No data yet. Run a job first.</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+      <div id="stat-detail">
+        <div class="empty-state" style="padding:40px">
+          <div class="em-icon">📊</div>
+          <div class="em-title">Click a model</div>
+          <div class="em-sub">to see per-video breakdown</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function initStats() {
+  try {
+    state.stats = await api.getStats();
+    renderView();
+    setTimeout(() => {
+      initCharts();
+    }, 50);
+  } catch(e) {}
+}
+
+function selectStatModel(i) {
+  const m = state.stats?.models[i];
+  if (!m) return;
+  state.statsSelectedModel = m;
+  const detail = document.getElementById('stat-detail');
+  if (!detail) return;
+
+  const rows = (m.videos||[]).map(v => {
+    const final   = v.final   ?? '—';
+    const ignored = v.ignored ?? '—';
+    return `<tr>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px">${v.title||v.id}</td>
+      <td class="mono">${v.frames||'—'}</td>
+      <td class="mono" style="color:var(--green)">${final}</td>
+      <td class="mono" style="color:var(--red)">${ignored}</td>
+    </tr>`;
+  }).join('');
+
+  detail.innerHTML = `
+    <div class="section-header" style="margin-bottom:12px">
+      <h3>${m.make} ${m.model}</h3><div class="section-divider"></div>
+    </div>
+    <div class="card" style="background:var(--surface2);margin-bottom:12px;padding:14px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px">
+        <div><span style="color:var(--text3)">Yield rate: </span><b style="color:var(--green)">${m.saved?Math.round(m.final/m.saved*100):0}%</b></div>
+        <div><span style="color:var(--text3)">Dedup rate: </span><b style="color:var(--purple)">${m.final?Math.round(m.deduped/m.final*100):0}%</b></div>
+      </div>
+    </div>
+    ${rows ? `<div class="table-wrap"><table>
+      <thead><tr><th>Video</th><th>Frames</th><th>Final</th><th>Ignored</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>` : '<div style="font-size:12px;color:var(--text3);padding:16px">No per-video data available</div>'}`;
+}
+
+function initCharts() {
+  const models = state.stats?.models || [];
+  if (!models.length) return;
+
+  const labels = models.map(m => `${m.make} ${m.model}`);
+  const finals  = models.map(m => m.final  || 0);
+  const saveds  = models.map(m => m.saved  || 0);
+  const ignored = models.map(m => m.ignored|| 0);
+
+  const chartDefaults = {
+    plugins: { legend: { labels: { color: '#8890B4', font: { family: "'JetBrains Mono'", size: 10 } } } },
+    scales: {
+      x: { ticks: { color: '#555E82', font: { size: 10, family:"'JetBrains Mono'" } }, grid: { color: '#2A2F4A' } },
+      y: { ticks: { color: '#555E82', font: { size: 10, family:"'JetBrains Mono'" } }, grid: { color: '#2A2F4A' } }
+    }
+  };
+
+  // Chart 1 — final frames per model
+  const c1 = document.getElementById('chart-final');
+  if (c1) new Chart(c1.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ label: 'Final Frames', data: finals, backgroundColor: '#3DD68C88', borderColor: '#3DD68C', borderWidth: 1 }]
+    },
+    options: { responsive: true, ...chartDefaults }
+  });
+
+  // Chart 2 — stacked breakdown
+  const c2 = document.getElementById('chart-breakdown');
+  if (c2) new Chart(c2.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Final',   data: finals,  backgroundColor: '#3DD68C88', borderColor: '#3DD68C', borderWidth: 1 },
+        { label: 'Ignored', data: ignored, backgroundColor: '#F75A5A44', borderColor: '#F75A5A', borderWidth: 1 },
+      ]
+    },
+    options: { responsive: true, ...chartDefaults, scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true } } }
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════════════════════════════════════ */
+function entryKey(e) { return `${e.make}|${e.model}`; }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function stopPoll() {
+  if (state.pollTimer)    { clearInterval(state.pollTimer);     state.pollTimer = null; }
+  if (state.dashPollTimer){ clearInterval(state.dashPollTimer); state.dashPollTimer = null; }
+}
+
+function calcJobPct(job) {
+  if (!job) return 0;
+  if (job.status === 'done')   return 100;
+  if (job.status === 'failed') return 0;
+  if (job.status === 'queued') return 0;
+  const entries = job.entries || [];
+  if (!entries.length) return 0;
+  const done = entries.filter(e => e.status === 'done').length;
+  return Math.round((done / entries.length) * 100);
+}
+
+function jobStage(job) {
+  if (!job || job.status === 'queued')  return 'Queued';
+  if (job.status === 'done')    return 'Complete';
+  if (job.status === 'failed')  return 'Failed';
+  if (job.status === 'cancelled') return 'Cancelled';
+  return job.current_entry ? `Extracting · ${job.current_entry}` : 'Running';
+}
+
+function badgeHtml(status) {
+  const map = {
+    running:   ['running',  '● Running'],
+    done:      ['done',     '✓ Done'],
+    queued:    ['queued',   '○ Queued'],
+    failed:    ['failed',   '✗ Failed'],
+    cancelled: ['cancelled','— Cancelled'],
+  };
+  const [cls, label] = map[status] || ['queued', status];
+  return `<span class="badge badge-${cls}"><span class="dot"></span>${label}</span>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TOAST NOTIFICATIONS
+   ═══════════════════════════════════════════════════════════════════════════ */
+function toast(type, title, msg = '') {
+  const icons = { success: '✓', error: '✗', info: 'ℹ', warn: '⚠' };
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `
+    <div class="toast-icon">${icons[type]||'ℹ'}</div>
+    <div class="toast-body">
+      <div class="toast-title">${title}</div>
+      ${msg ? `<div class="toast-msg">${msg}</div>` : ''}
+    </div>`;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => { el.classList.add('fade-out'); setTimeout(() => el.remove(), 300); }, 3500);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  updateNav();
+  navigate('dashboard');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+temp_uploads/
+Dataset_coll/
+*.pt
+cookies*.txt
