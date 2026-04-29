@@ -6,38 +6,46 @@ A browser-based dashboard for managing and monitoring the car image dataset coll
 
 ## File Structure
 
-```
+```text
 your-project/
 │
-├── pipeline.py                  ← your original pipeline script (rename to this)
-├── server.py                    ← FastAPI backend (this file)
+├── pipeline.py                  ← The core processing script
+├── server.py                    ← FastAPI backend
+├── cookies.txt                  ← REQUIRED: YouTube cookies for yt-dlp to bypass blocks
 ├── frontend/
-│   └── index.html               ← SPA dashboard (this file)
-├── temp_uploads/                ← auto-created for Excel uploads
-└── Dataset_coll/                ← pipeline output (auto-created)
+│   └── index.html               ← The SPA dashboard UI
+├── temp_uploads/                ← Auto-created for temporary Excel uploads
+└── Dataset_coll/                ← Output directory containing the extracted frames
 ```
 
 ---
 
-## Setup
+## How to Proceed (Setup & Run)
 
-### 1. Rename your pipeline script
-Rename your existing pipeline script to `pipeline.py` and place it in the same directory as `server.py`.
+Follow these steps to get the dashboard and pipeline running correctly on your machine:
 
-### 2. Install dependencies
+### 1. Prepare your Files
+- Ensure `pipeline.py`, `server.py`, and the `frontend/` folder are in the same root directory.
+- **IMPORTANT**: Place your `cookies.txt` file in the root directory. This file is critical for `yt-dlp` to download videos from YouTube without being blocked or rate-limited. 
+  *(If you recently downloaded it as `cookies (2).txt`, make sure to rename it to exactly `cookies.txt`)*.
+
+### 2. Install Dependencies
+Open your terminal in the project folder and install the required Python packages:
 ```bash
 pip install fastapi uvicorn python-multipart openpyxl yt-dlp opencv-python ultralytics
 ```
 
-### 3. Run the server
+### 3. Start the Server
+Run the backend server using Python:
 ```bash
 python server.py
 ```
 
-### 4. Open the dashboard
-```
-http://localhost:8000
-```
+### 4. Open the Dashboard
+Open your web browser and navigate to:
+**[http://localhost:8000](http://localhost:8000)**
+
+From here, you can go to the "New Job" tab, upload your Excel spreadsheet, and start launching new video processing jobs!
 
 ---
 
@@ -79,12 +87,6 @@ http://localhost:8000
 | GET | `/api/frames/{make}/{model}/image/{folder}/{filename}` | Serve a frame image |
 | GET | `/api/stats` | Dataset statistics |
 | GET | `/api/dataset/tree` | Available makes/models tree |
-
----
-
-## Demo Mode
-
-If `pipeline.py` is not found, the server runs in **demo mode** — all API calls return simulated data so you can explore the UI without running the full pipeline.
 
 ---
 
